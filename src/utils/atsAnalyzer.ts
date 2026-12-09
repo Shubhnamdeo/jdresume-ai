@@ -1,0 +1,612 @@
+export type KeywordCategory = 'hard_skill' | 'domain' | 'soft_skill';
+
+export interface KeywordItem {
+  term: string;
+  category: KeywordCategory;
+  importance: 'required' | 'preferred';
+  jdCount: number;
+  resumeCount: number;
+  matched: boolean;
+}
+
+export interface RewriteSuggestion {
+  id: string;
+  section: 'Experience Bullet' | 'Summary' | 'Skills Section';
+  priority: 'high' | 'medium';
+  before: string;
+  after: string;
+  reason: string;
+  keywordsAdded: string[];
+}
+
+export interface SectionCheck {
+  name: string;
+  passed: boolean;
+  detail: string;
+}
+
+export interface AtsAnalysisResult {
+  overallScore: number;
+  grade: 'Strong Match' | 'Good Match' | 'Needs Tailoring' | 'Low Match';
+  subScores: {
+    keywordMatch: number;
+    impactMetrics: number;
+    atsFormatting: number;
+    roleAlignment: number;
+  };
+  summary: string;
+  matchedKeywords: KeywordItem[];
+  missingKeywords: KeywordItem[];
+  rewrites: RewriteSuggestion[];
+  sectionChecks: SectionCheck[];
+  stats: {
+    jdWordCount: number;
+    resumeWordCount: number;
+    quantifiedBullets: number;
+    totalBullets: number;
+    requiredMatchRate: number;
+  };
+}
+
+interface SkillDef {
+  canonical: string;
+  category: KeywordCategory;
+  aliases: string[];
+}
+
+const SKILL_DICTIONARY: SkillDef[] = [
+  // Frontend & Web
+  { canonical: 'React', category: 'hard_skill', aliases: ['react', 'reactjs', 'react.js'] },
+  { canonical: 'TypeScript', category: 'hard_skill', aliases: ['typescript', 'ts'] },
+  { canonical: 'JavaScript', category: 'hard_skill', aliases: ['javascript', 'js', 'es6', 'ecmascript'] },
+  { canonical: 'Next.js', category: 'hard_skill', aliases: ['next.js', 'nextjs'] },
+  { canonical: 'HTML5', category: 'hard_skill', aliases: ['html', 'html5'] },
+  { canonical: 'CSS3', category: 'hard_skill', aliases: ['css', 'css3', 'scss', 'sass'] },
+  { canonical: 'Tailwind CSS', category: 'hard_skill', aliases: ['tailwind', 'tailwindcss', 'tailwind css'] },
+  { canonical: 'Redux', category: 'hard_skill', aliases: ['redux', 'redux toolkit', 'zustand'] },
+  { canonical: 'Vue.js', category: 'hard_skill', aliases: ['vue', 'vue.js', 'vuejs'] },
+  { canonical: 'Angular', category: 'hard_skill', aliases: ['angular', 'angularjs'] },
+  { canonical: 'GraphQL', category: 'hard_skill', aliases: ['graphql', 'apollo'] },
+  { canonical: 'REST APIs', category: 'hard_skill', aliases: ['rest', 'rest api', 'rest apis', 'restful'] },
+  { canonical: 'Webpack', category: 'hard_skill', aliases: ['webpack', 'vite', 'rollup'] },
+
+  // Backend & Systems
+  { canonical: 'Node.js', category: 'hard_skill', aliases: ['node.js', 'nodejs', 'node'] },
+  { canonical: 'Python', category: 'hard_skill', aliases: ['python', 'py'] },
+  { canonical: 'Java', category: 'hard_skill', aliases: ['java', 'spring boot', 'spring'] },
+  { canonical: 'Go', category: 'hard_skill', aliases: ['golang', 'go'] },
+  { canonical: 'C#', category: 'hard_skill', aliases: ['c#', '.net', 'asp.net'] },
+  { canonical: 'PostgreSQL', category: 'hard_skill', aliases: ['postgresql', 'postgres'] },
+  { canonical: 'MySQL', category: 'hard_skill', aliases: ['mysql'] },
+  { canonical: 'MongoDB', category: 'hard_skill', aliases: ['mongodb', 'mongo'] },
+  { canonical: 'SQL', category: 'hard_skill', aliases: ['sql'] },
+  { canonical: 'Redis', category: 'hard_skill', aliases: ['redis'] },
+  { canonical: 'Kafka', category: 'hard_skill', aliases: ['kafka', 'apache kafka'] },
+  { canonical: 'Microservices', category: 'domain', aliases: ['microservices', 'microservice'] },
+
+  // Cloud & DevOps
+  { canonical: 'AWS', category: 'hard_skill', aliases: ['aws', 'amazon web services', 'ec2', 's3', 'lambda'] },
+  { canonical: 'GCP', category: 'hard_skill', aliases: ['gcp', 'google cloud', 'google cloud platform'] },
+  { canonical: 'Azure', category: 'hard_skill', aliases: ['azure', 'microsoft azure'] },
+  { canonical: 'Docker', category: 'hard_skill', aliases: ['docker', 'containers'] },
+  { canonical: 'Kubernetes', category: 'hard_skill', aliases: ['kubernetes', 'k8s'] },
+  { canonical: 'CI/CD', category: 'hard_skill', aliases: ['ci/cd', 'ci cd', 'github actions', 'jenkins', 'gitlab ci'] },
+  { canonical: 'Terraform', category: 'hard_skill', aliases: ['terraform', 'iac', 'infrastructure as code'] },
+  { canonical: 'Git', category: 'hard_skill', aliases: ['git', 'github', 'gitlab'] },
+
+  // Testing & Quality
+  { canonical: 'Unit Testing', category: 'hard_skill', aliases: ['unit testing', 'jest', 'vitest', 'pytest', 'junit'] },
+  { canonical: 'E2E Testing', category: 'hard_skill', aliases: ['playwright', 'cypress', 'selenium', 'e2e testing', 'end-to-end testing'] },
+  { canonical: 'Web Accessibility', category: 'domain', aliases: ['accessibility', 'wcag', 'a11y', 'aria'] },
+  { canonical: 'Performance Optimization', category: 'domain', aliases: ['performance optimization', 'core web vitals', 'web performance', 'latency'] },
+
+  // Data, AI & Analytics
+  { canonical: 'Machine Learning', category: 'hard_skill', aliases: ['machine learning', 'ml'] },
+  { canonical: 'LLMs', category: 'hard_skill', aliases: ['llm', 'llms', 'large language models', 'generative ai', 'genai'] },
+  { canonical: 'PyTorch', category: 'hard_skill', aliases: ['pytorch'] },
+  { canonical: 'TensorFlow', category: 'hard_skill', aliases: ['tensorflow'] },
+  { canonical: 'Pandas', category: 'hard_skill', aliases: ['pandas', 'numpy'] },
+  { canonical: 'Tableau', category: 'hard_skill', aliases: ['tableau'] },
+  { canonical: 'Power BI', category: 'hard_skill', aliases: ['power bi', 'powerbi'] },
+  { canonical: 'dbt', category: 'hard_skill', aliases: ['dbt'] },
+  { canonical: 'Snowflake', category: 'hard_skill', aliases: ['snowflake'] },
+  { canonical: 'Data Pipelines', category: 'domain', aliases: ['data pipelines', 'etl', 'elt', 'airflow'] },
+  { canonical: 'A/B Testing', category: 'domain', aliases: ['a/b testing', 'ab testing', 'experimentation'] },
+
+  // Product, Design & Business
+  { canonical: 'Product Strategy', category: 'domain', aliases: ['product strategy', 'product roadmap', 'roadmapping'] },
+  { canonical: 'Product Management', category: 'domain', aliases: ['product management', 'product manager'] },
+  { canonical: 'User Research', category: 'domain', aliases: ['user research', 'customer discovery', 'usability testing'] },
+  { canonical: 'Figma', category: 'hard_skill', aliases: ['figma', 'sketch', 'design systems'] },
+  { canonical: 'Design Systems', category: 'domain', aliases: ['design system', 'design systems', 'component library'] },
+  { canonical: 'Agile / Scrum', category: 'domain', aliases: ['agile', 'scrum', 'kanban', 'sprint planning'] },
+  { canonical: 'Jira', category: 'hard_skill', aliases: ['jira', 'linear'] },
+  { canonical: 'SQL Analytics', category: 'domain', aliases: ['cohort analysis', 'funnel analysis', 'kpi', 'kpis', 'okr', 'okrs'] },
+  { canonical: 'B2B SaaS', category: 'domain', aliases: ['b2b', 'saas', 'enterprise'] },
+  { canonical: 'System Design', category: 'domain', aliases: ['system design', 'distributed systems', 'architecture'] },
+
+  // Soft Skills & Leadership
+  { canonical: 'Cross-functional Collaboration', category: 'soft_skill', aliases: ['cross-functional', 'cross functional', 'stakeholder management', 'stakeholders'] },
+  { canonical: 'Mentorship', category: 'soft_skill', aliases: ['mentorship', 'mentoring', 'coaching'] },
+  { canonical: 'Technical Leadership', category: 'soft_skill', aliases: ['technical leadership', 'tech lead', 'ownership', 'end-to-end ownership'] },
+  { canonical: 'Communication', category: 'soft_skill', aliases: ['written communication', 'verbal communication', 'presentation'] },
+];
+
+const STOP_WORDS = new Set([
+  'about', 'above', 'across', 'after', 'against', 'along', 'already', 'also', 'although',
+  'always', 'among', 'and', 'another', 'any', 'are', 'around', 'available', 'based', 'because',
+  'been', 'before', 'being', 'below', 'between', 'both', 'build', 'building', 'business',
+  'candidate', 'candidates', 'company', 'core', 'could', 'create', 'creating', 'culture',
+  'customer', 'customers', 'daily', 'data', 'day', 'degree', 'deliver', 'delivering',
+  'description', 'develop', 'developing', 'development', 'different', 'diverse', 'does',
+  'drive', 'driving', 'each', 'ensure', 'environment', 'equal', 'especially', 'every',
+  'excellent', 'experience', 'experienced', 'fast', 'field', 'first', 'follow', 'following',
+  'for', 'from', 'full', 'future', 'good', 'great', 'grow', 'growth', 'have', 'having',
+  'help', 'helping', 'high', 'highly', 'ideal', 'impact', 'including', 'industry', 'into',
+  'job', 'join', 'just', 'key', 'knowledge', 'large', 'lead', 'leading', 'learn', 'level',
+  'like', 'looking', 'make', 'making', 'manage', 'managing', 'many', 'may', 'mission',
+  'modern', 'more', 'most', 'must', 'need', 'needed', 'needs', 'new', 'next', 'nice',
+  'opportunity', 'other', 'our', 'out', 'over', 'own', 'part', 'passion', 'passionate',
+  'people', 'plus', 'position', 'preferred', 'problem', 'problems', 'process', 'product',
+  'products', 'proven', 'provide', 'qualified', 'quality', 'related', 'relevant', 'require',
+  'required', 'requirements', 'responsibilities', 'responsibility', 'role', 'roles', 'same',
+  'scale', 'seeking', 'self', 'senior', 'services', 'share', 'should', 'similar', 'skills',
+  'software', 'solutions', 'some', 'someone', 'strong', 'such', 'support', 'take', 'team',
+  'teams', 'technical', 'technology', 'than', 'that', 'their', 'them', 'then', 'there',
+  'these', 'they', 'this', 'those', 'through', 'time', 'tools', 'understand', 'understanding',
+  'use', 'used', 'using', 'various', 'very', 'want', 'way', 'well', 'what', 'when', 'where',
+  'which', 'while', 'who', 'will', 'with', 'within', 'without', 'work', 'working', 'world',
+  'would', 'year', 'years', 'you', 'your',
+]);
+
+const WEAK_STARTERS = [
+  /^responsible for\b/i,
+  /^worked on\b/i,
+  /^helped (with|to)\b/i,
+  /^assisted (with|in)\b/i,
+  /^tasked with\b/i,
+  /^participated in\b/i,
+  /^handled\b/i,
+  /^did\b/i,
+  /^was involved in\b/i,
+];
+
+const STRONG_ACTION_VERBS = [
+  'Architected', 'Engineered', 'Spearheaded', 'Accelerated', 'Delivered',
+  'Optimized', 'Launched', 'Automated', 'Reduced', 'Scaled', 'Designed', 'Led',
+];
+
+function escapeRegex(str: string): string {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function countOccurrences(text: string, alias: string): number {
+  const escaped = escapeRegex(alias);
+  // Use word boundaries when alias starts/ends with alphanumeric
+  const startBoundary = /^[a-z0-9]/i.test(alias) ? '\\b' : '';
+  const endBoundary = /[a-z0-9]$/i.test(alias) ? '\\b' : '';
+  const regex = new RegExp(`${startBoundary}${escaped}${endBoundary}`, 'gi');
+  return text.match(regex)?.length ?? 0;
+}
+
+function isPreferredContext(jdText: string, alias: string): boolean {
+  const lowerJd = jdText.toLowerCase();
+  const idx = lowerJd.indexOf(alias.toLowerCase());
+  if (idx === -1) return false;
+  const preferredMarker = lowerJd.search(/\b(preferred|nice to have|bonus|plus|desirable)\b/);
+  return preferredMarker !== -1 && idx > preferredMarker;
+}
+
+/**
+ * Extracts dynamic unigram/bigram keywords from JD not already covered by the dictionary.
+ */
+function extractDynamicKeywords(
+  jdText: string,
+  alreadyCoveredTerms: Set<string>,
+): { term: string; count: number }[] {
+  const cleaned = jdText
+    .replace(/[^a-zA-Z0-9+#./\s-]/g, ' ')
+    .replace(/\s+/g, ' ');
+  const tokens = cleaned.split(' ').filter(Boolean);
+  const counts = new Map<string, number>();
+
+  for (const raw of tokens) {
+    const token = raw.replace(/^[-./]+|[-./]+$/g, '');
+    const lower = token.toLowerCase();
+    if (
+      token.length < 3 ||
+      STOP_WORDS.has(lower) ||
+      /^\d+$/.test(token) ||
+      alreadyCoveredTerms.has(lower)
+    ) {
+      continue;
+    }
+    // Prefer acronyms, PascalCase/camelCase, or words repeated >= 2 times
+    const isSpecial = /^[A-Z]{2,}$/.test(token) || /[A-Z][a-z]+[A-Z]/.test(token);
+    counts.set(lower, (counts.get(lower) ?? 0) + (isSpecial ? 2 : 1));
+  }
+
+  return Array.from(counts.entries())
+    .filter(([, count]) => count >= 2)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 8)
+    .map(([term, count]) => ({
+      term: capitalize(term),
+      count,
+    }));
+}
+
+function capitalize(word: string): string {
+  return word.charAt(0).toUpperCase() + word.slice(1);
+}
+
+function extractResumeBullets(resumeText: string): string[] {
+  const lines = resumeText
+    .split('\n')
+    .map((l) => l.trim())
+    .filter(Boolean);
+
+  const bullets: string[] = [];
+  for (const line of lines) {
+    const cleaned = line.replace(/^[•\-*▪◦‣–—]\s*/, '').trim();
+    const wordCount = cleaned.split(/\s+/).length;
+    // Likely an experience/project bullet if it's 6-45 words and not a header/email
+    if (
+      wordCount >= 6 &&
+      wordCount <= 45 &&
+      !/@/.test(cleaned) &&
+      !/^(experience|education|skills|summary|projects|certifications)\b/i.test(cleaned)
+    ) {
+      bullets.push(cleaned);
+    }
+  }
+  return bullets;
+}
+
+function hasQuantifiedMetric(text: string): boolean {
+  return /(\d+%|\$\d+|\d+x\b|\b\d{2,}\+?\s*(users|customers|requests|ms|hours|days|engineers|team|clients|k|m)\b)/i.test(
+    text,
+  );
+}
+
+function evaluateSections(resumeText: string): SectionCheck[] {
+  const lower = resumeText.toLowerCase();
+  const wordCount = resumeText.split(/\s+/).filter(Boolean).length;
+
+  const hasContact =
+    /[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/i.test(resumeText) ||
+    /linkedin\.com|github\.com|\(\d{3}\)|\d{3}[-.\s]\d{3}[-.\s]\d{4}/.test(lower);
+
+  const hasExperience = /\b(experience|employment|work history|career)\b/.test(lower);
+  const hasSkills = /\b(skills|technologies|tech stack|competencies|tools)\b/.test(lower);
+  const hasEducation = /\b(education|university|bachelor|master|b\.s\.|m\.s\.|b\.a\.|phd)\b/.test(lower);
+  const goodLength = wordCount >= 250 && wordCount <= 1100;
+
+  return [
+    {
+      name: 'Contact & Links',
+      passed: hasContact,
+      detail: hasContact
+        ? 'Email, phone, or profile link detected.'
+        : 'Add a clear email address, phone number, or LinkedIn URL at the top.',
+    },
+    {
+      name: 'Experience Section',
+      passed: hasExperience,
+      detail: hasExperience
+        ? 'Standard "Experience" heading found.'
+        : 'Use a standard "Work Experience" or "Experience" heading so ATS parsers index your roles.',
+    },
+    {
+      name: 'Skills Section',
+      passed: hasSkills,
+      detail: hasSkills
+        ? 'Dedicated "Skills" section detected.'
+        : 'Add a dedicated "Skills" section to group core technical & domain keywords cleanly.',
+    },
+    {
+      name: 'Education Section',
+      passed: hasEducation,
+      detail: hasEducation
+        ? 'Education credentials detected.'
+        : 'Include an "Education" section (degree, institution, or relevant certifications).',
+    },
+    {
+      name: 'Resume Length',
+      passed: goodLength,
+      detail: goodLength
+        ? `${wordCount} words — ideal length for ATS & 6-second recruiter scan.`
+        : wordCount < 250
+          ? `${wordCount} words — too brief. Expand experience bullets with scope and metrics.`
+          : `${wordCount} words — quite dense. Trim older or less relevant details to stay focused.`,
+    },
+  ];
+}
+
+function buildRewriteSuggestions(
+  resumeText: string,
+  bullets: string[],
+  missingKeywords: KeywordItem[],
+): RewriteSuggestion[] {
+  const suggestions: RewriteSuggestion[] = [];
+  const topMissing = missingKeywords.slice(0, 8).map((k) => k.term);
+  let missingCursor = 0;
+
+  const pickMissing = (count: number): string[] => {
+    const picked: string[] = [];
+    for (let i = 0; i < count && missingCursor < topMissing.length; i++) {
+      picked.push(topMissing[missingCursor++]);
+    }
+    return picked;
+  };
+
+  // 1. Prioritize bullets with weak starters or missing metrics
+  const scoredBullets = bullets
+    .map((bullet, idx) => {
+      const hasWeakStarter = WEAK_STARTERS.some((re) => re.test(bullet));
+      const hasMetric = hasQuantifiedMetric(bullet);
+      const priorityScore = (hasWeakStarter ? 3 : 0) + (!hasMetric ? 2 : 0) - idx * 0.05;
+      return { bullet, hasWeakStarter, hasMetric, priorityScore };
+    })
+    .sort((a, b) => b.priorityScore - a.priorityScore)
+    .slice(0, 3);
+
+  scoredBullets.forEach((item, idx) => {
+    let rewritten = item.bullet;
+    const reasons: string[] = [];
+
+    // Replace weak passive starter and normalize gerunds ("building" -> "built" / clean phrase)
+    let matchedWeak = false;
+    for (const re of WEAK_STARTERS) {
+      if (re.test(rewritten)) {
+        const verb = STRONG_ACTION_VERBS[idx % STRONG_ACTION_VERBS.length];
+        rewritten = rewritten
+          .replace(re, '')
+          .trim()
+          .replace(/^(building|migrating|improving|managing|creating|developing|implementing|maintaining)\b/i, (m) => {
+            const lower = m.toLowerCase();
+            if (lower === 'building') return 'and delivered';
+            if (lower === 'migrating') return 'migration of';
+            if (lower === 'improving') return 'improvements to';
+            if (lower === 'managing') return 'and scaled';
+            if (lower === 'creating') return 'and launched';
+            if (lower === 'developing') return 'and shipped';
+            if (lower === 'implementing') return 'implementation of';
+            if (lower === 'maintaining') return 'and maintained';
+            return m;
+          });
+        rewritten = `${verb} ${rewritten}`.replace(/\s{2,}/g, ' ').replace(/\b(Architected|Engineered|Spearheaded|Accelerated|Delivered|Optimized|Launched|Automated|Reduced|Scaled|Designed|Led)\s+and\s+/i, '$1 ');
+        matchedWeak = true;
+        reasons.push('Replaces passive phrasing with a strong action verb');
+        break;
+      }
+    }
+
+    if (!matchedWeak) {
+      // Ensure strong opening capitalization
+      rewritten = rewritten.charAt(0).toUpperCase() + rewritten.slice(1);
+    }
+
+    // Weave in 1-2 missing keywords naturally without repeating "using"
+    const toInject = pickMissing(2);
+    if (toInject.length > 0) {
+      const cleanEnd = rewritten.replace(/[.]+$/, '');
+      const connector = /\busing\b/i.test(cleanEnd) ? 'incorporating' : 'using';
+      rewritten = `${cleanEnd} ${connector} ${toInject.join(' and ')}`;
+      reasons.push(`Integrates missing JD keyword${toInject.length > 1 ? 's' : ''} (${toInject.join(', ')})`);
+    }
+
+    // Add measurable impact prompt if missing
+    if (!item.hasMetric) {
+      const cleanEnd = rewritten.replace(/[.]+$/, '');
+      rewritten = `${cleanEnd}, driving a [X%] improvement in [key metric].`;
+      reasons.push('Adds a quantifiable outcome placeholder so recruiters see measurable impact');
+    } else if (!rewritten.endsWith('.')) {
+      rewritten += '.';
+    }
+
+    suggestions.push({
+      id: `bullet-${idx}`,
+      section: 'Experience Bullet',
+      priority: item.hasWeakStarter || !item.hasMetric ? 'high' : 'medium',
+      before: item.bullet,
+      after: rewritten,
+      reason: reasons.join('. ') + '.',
+      keywordsAdded: toInject,
+    });
+  });
+
+  // 2. Suggest a Skills section addition if there are remaining missing hard skills
+  const missingHardSkills = missingKeywords
+    .filter((k) => k.category === 'hard_skill')
+    .slice(0, 6)
+    .map((k) => k.term);
+
+  if (missingHardSkills.length > 0) {
+    const hasSkillsHeader = /\b(skills|technologies|tech stack)\b/i.test(resumeText);
+    const skillsLine =
+      resumeText
+        .split('\n')
+        .find((l) => /^(technical\s+)?skills\s*[:\-]/i.test(l.trim())) ??
+      (hasSkillsHeader ? 'Skills: [Your existing skills]' : 'No dedicated Skills line found');
+
+    suggestions.push({
+      id: 'skills-block',
+      section: 'Skills Section',
+      priority: 'high',
+      before: skillsLine,
+      after: `Core Skills: ${missingHardSkills.join(' • ')} (add only those you can speak to in an interview)`,
+      reason:
+        'ATS parsers weight exact keyword matches in a dedicated Skills section heavily during initial screening.',
+      keywordsAdded: missingHardSkills,
+    });
+  }
+
+  return suggestions;
+}
+
+export function analyzeAtsMatch(jdText: string, resumeText: string): AtsAnalysisResult {
+  const cleanJd = jdText.trim();
+  const cleanResume = resumeText.trim();
+
+  const matchedKeywords: KeywordItem[] = [];
+  const missingKeywords: KeywordItem[] = [];
+  const coveredAliases = new Set<string>();
+
+  // 1. Dictionary matching
+  for (const skill of SKILL_DICTIONARY) {
+    let jdCount = 0;
+    for (const alias of skill.aliases) {
+      jdCount += countOccurrences(cleanJd, alias);
+    }
+    if (jdCount === 0) continue;
+
+    skill.aliases.forEach((a) => coveredAliases.add(a.toLowerCase()));
+    coveredAliases.add(skill.canonical.toLowerCase());
+
+    let resumeCount = 0;
+    for (const alias of skill.aliases) {
+      resumeCount += countOccurrences(cleanResume, alias);
+    }
+
+    const importance: 'required' | 'preferred' = skill.aliases.every((a) =>
+      isPreferredContext(cleanJd, a),
+    )
+      ? 'preferred'
+      : 'required';
+
+    const item: KeywordItem = {
+      term: skill.canonical,
+      category: skill.category,
+      importance,
+      jdCount,
+      resumeCount,
+      matched: resumeCount > 0,
+    };
+
+    if (item.matched) {
+      matchedKeywords.push(item);
+    } else {
+      missingKeywords.push(item);
+    }
+  }
+
+  // 2. Dynamic JD keyword extraction
+  const dynamicTerms = extractDynamicKeywords(cleanJd, coveredAliases);
+  for (const dyn of dynamicTerms) {
+    const resumeCount = countOccurrences(cleanResume, dyn.term);
+    const item: KeywordItem = {
+      term: dyn.term,
+      category: 'domain',
+      importance: isPreferredContext(cleanJd, dyn.term) ? 'preferred' : 'required',
+      jdCount: dyn.count,
+      resumeCount,
+      matched: resumeCount > 0,
+    };
+    if (item.matched) {
+      matchedKeywords.push(item);
+    } else {
+      missingKeywords.push(item);
+    }
+  }
+
+  // Sort keywords: required first, then by frequency in JD
+  const sortKeywords = (a: KeywordItem, b: KeywordItem) => {
+    if (a.importance !== b.importance) return a.importance === 'required' ? -1 : 1;
+    return b.jdCount - a.jdCount;
+  };
+  matchedKeywords.sort(sortKeywords);
+  missingKeywords.sort(sortKeywords);
+
+  // 3. Weighted Keyword Score (0-100)
+  const allKeywords = [...matchedKeywords, ...missingKeywords];
+  const weightOf = (k: KeywordItem) =>
+    (k.category === 'hard_skill' ? 2.0 : k.category === 'domain' ? 1.4 : 1.0) *
+    (k.importance === 'required' ? 1.5 : 0.8);
+
+  const totalWeight = allKeywords.reduce((sum, k) => sum + weightOf(k), 0);
+  const matchedWeight = matchedKeywords.reduce((sum, k) => sum + weightOf(k), 0);
+  const keywordMatch =
+    totalWeight > 0 ? Math.round((matchedWeight / totalWeight) * 100) : 50;
+
+  // 4. Impact & Quantification Score
+  const bullets = extractResumeBullets(cleanResume);
+  const quantifiedBullets = bullets.filter(hasQuantifiedMetric).length;
+  const metricRatio = bullets.length > 0 ? quantifiedBullets / bullets.length : 0;
+  const impactMetrics = Math.min(100, Math.round(metricRatio * 140 + (bullets.length >= 4 ? 20 : 0)));
+
+  // 5. ATS Formatting & Section Score
+  const sectionChecks = evaluateSections(cleanResume);
+  const passedChecks = sectionChecks.filter((c) => c.passed).length;
+  const atsFormatting = Math.round((passedChecks / sectionChecks.length) * 100);
+
+  // 6. Role & Seniority Alignment Score
+  const seniorityTerms = ['senior', 'staff', 'principal', 'lead', 'manager', 'director', 'junior', 'intern'];
+  const jdSeniority = seniorityTerms.filter((t) => new RegExp(`\\b${t}\\b`, 'i').test(cleanJd));
+  const resumeHasSeniority =
+    jdSeniority.length === 0 ||
+    jdSeniority.some((t) => new RegExp(`\\b${t}\\b`, 'i').test(cleanResume));
+  const roleAlignment = resumeHasSeniority ? 90 : 65;
+
+  // Overall weighted ATS score
+  const overallScore = Math.max(
+    5,
+    Math.min(
+      99,
+      Math.round(
+        keywordMatch * 0.55 +
+          impactMetrics * 0.15 +
+          atsFormatting * 0.15 +
+          roleAlignment * 0.15,
+      ),
+    ),
+  );
+
+  const grade: AtsAnalysisResult['grade'] =
+    overallScore >= 80
+      ? 'Strong Match'
+      : overallScore >= 65
+        ? 'Good Match'
+        : overallScore >= 45
+          ? 'Needs Tailoring'
+          : 'Low Match';
+
+  const requiredKeywords = allKeywords.filter((k) => k.importance === 'required');
+  const matchedRequired = requiredKeywords.filter((k) => k.matched).length;
+  const requiredMatchRate =
+    requiredKeywords.length > 0
+      ? Math.round((matchedRequired / requiredKeywords.length) * 100)
+      : 100;
+
+  const summary =
+    overallScore >= 80
+      ? `Your resume is a strong match (${overallScore}/100) with ${matchedKeywords.length} of ${allKeywords.length} key terms covered. Polish the suggested bullets to lock in top-tier ATS ranking.`
+      : overallScore >= 65
+        ? `Solid foundation (${overallScore}/100), but you are missing ${missingKeywords.length} JD keywords. Applying the rewrites below will noticeably boost your ATS rank.`
+        : `Your resume currently scores ${overallScore}/100 and is missing ${missingKeywords.length} important terms from this job description. Use the missing keywords and exact bullet rewrites below to tailor it in minutes.`;
+
+  const rewrites = buildRewriteSuggestions(cleanResume, bullets, missingKeywords);
+
+  return {
+    overallScore,
+    grade,
+    subScores: {
+      keywordMatch,
+      impactMetrics,
+      atsFormatting,
+      roleAlignment,
+    },
+    summary,
+    matchedKeywords,
+    missingKeywords,
+    rewrites,
+    sectionChecks,
+    stats: {
+      jdWordCount: cleanJd.split(/\s+/).filter(Boolean).length,
+      resumeWordCount: cleanResume.split(/\s+/).filter(Boolean).length,
+      quantifiedBullets,
+      totalBullets: bullets.length,
+      requiredMatchRate,
+    },
+  };
+}
