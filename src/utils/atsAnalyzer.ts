@@ -7,6 +7,7 @@ export interface KeywordItem {
   jdCount: number;
   resumeCount: number;
   matched: boolean;
+  provenInExperience?: boolean;
 }
 
 export interface RewriteSuggestion {
@@ -42,6 +43,21 @@ export interface ExperienceMatch {
   status: 'meets' | 'close' | 'below' | 'unspecified';
 }
 
+export interface EducationCertMatch {
+  jdDegree: string | null;
+  resumeDegree: string | null;
+  degreeStatus: 'meets' | 'below' | 'unspecified';
+  jdCerts: string[];
+  matchedCerts: string[];
+  missingCerts: string[];
+}
+
+export interface ActionableSuggestions {
+  tailoredSummary: string;
+  skillsWithoutExperienceProof: string[];
+  recommendations: string[];
+}
+
 export interface AtsAnalysisResult {
   overallScore: number;
   grade: 'Strong Match' | 'Good Match' | 'Needs Tailoring' | 'Low Match';
@@ -50,9 +66,12 @@ export interface AtsAnalysisResult {
     impactMetrics: number;
     atsFormatting: number;
     roleAlignment: number;
+    contextSimilarity: number;
   };
   summary: string;
   experienceMatch: ExperienceMatch;
+  educationCertMatch: EducationCertMatch;
+  suggestions: ActionableSuggestions;
   matchedKeywords: KeywordItem[];
   missingKeywords: KeywordItem[];
   resumeSkills: ResumeSkillItem[];
@@ -663,15 +682,216 @@ function extractExperienceMatch(jdText: string, resumeText: string): ExperienceM
   };
 }
 
+/**
+ * Strips trailing HR/EEO/Benefits boilerplate sections so they do not dilute keyword or context matching.
+ */
+function stripJdBoilerplate(jdText: string): string {
+  const boilerplateHeading =
+    /\n\s*(?:equal opportunity employer|eeo statement|benefits(?:\s+and\s+perks)?|what we offer|why join us|compensation(?:\s+and\s+benefits)?|reasonable accommodation|about the company)\b/i;
+  const match = boilerplateHeading.exec(jdText);
+  if (match && match.index > jdText.length * 0.35) {
+    return jdText.slice(0, match.index).trim();
+  }
+  return jdText;
+}
+
+/**
+ * Separates Experience text from Skills-only text so keywords proven in Experience receive full weight.
+ */
+function splitResumeSections(resumeText: string): { experienceText: string; skillsOnlyText: string } {
+  const skillsMatch = /\n\s*(?:technical\s+|core\s+|key\s+)?skills\b/i.exec(resumeText);
+  const expMatch = /\n\s*(?:work\s+|professional\s+)?experience\b/i.exec(resumeText);
+
+  if (skillsMatch && expMatch) {
+    if (expMatch.index < skillsMatch.index) {
+      return {
+        experienceText: resumeText.slice(expMatch.index, skillsMatch.index),
+        skillsOnlyText: resumeText.slice(skillsMatch.index),
+      };
+    }
+    return {
+      experienceText: resumeText.slice(expMatch.index),
+      skillsOnlyText: resumeText.slice(skillsMatch.index, expMatch.index),
+    };
+  }
+  return { experienceText: resumeText, skillsOnlyText: '' };
+}
+
+/**
+ * Computes client-side unigram + bigram cosine similarity (0-100) between JD and resume.
+ */
+function computeContextSimilarity(jdCore: string, resumeText: string): number {
+  const tokenize = (text: string): string[] =>
+    text
+      .toLowerCase()
+      .replace(/[^a-z0-9+#.\s-]/g, ' ')
+      .split(/\s+/)
+      .filter((w) => w.length >= 3 && !STOP_WORDS.has(w));
+
+  const jdTokens = tokenize(jdCore);
+  const resTokens = tokenize(resumeText);
+  if (jdTokens.length === 0 || resTokens.length === 0) return 0;
+
+  const buildTf = (tokens: string[]) => {
+    const map = new Map<string, number>();
+    for (let i = 0; i < tokens.length; i++) {
+      map.set(tokens[i], (map.get(tokens[i]) ?? 0) + 1);
+      if (i + 1 < tokens.length) {
+        const bigram = `${tokens[i]}_${tokens[i + 1]}`;
+        map.set(bigram, (map.get(bigram) ?? 0) + 1.5);
+      }
+    }
+    return map;
+  };
+
+  const tfA = buildTf(jdTokens);
+  const tfB = buildTf(resTokens);
+
+  let dot = 0;
+  let normA = 0;
+  let normB = 0;
+  tfA.forEach((v, k) => {
+    normA += v * v;
+    const vb = tfB.get(k);
+    if (vb) dot += v * vb;
+  });
+  tfB.forEach((v) => {
+    normB += v * v;
+  });
+
+  if (normA === 0 || normB === 0) return 0;
+  const cosine = dot / (Math.sqrt(normA) * Math.sqrt(normB));
+  // Scale typical resume-to-JD cosine (0.05–0.45) to a readable 0–100 score
+  return Math.min(100, Math.round(cosine * 220));
+}
+
+function extractEducationAndCerts(jdCore: string, resumeText: string): EducationCertMatch {
+  const DEGREE_LEVELS: { rank: number; label: string; re: RegExp }[] = [
+    { rank: 4, label: 'Ph.D. / Doctorate', re: /\b(ph\.?d\.?|doctorate)\b/i },
+    { rank: 3, label: "Master's Degree", re: /\b(master'?s|m\.s\.|m\.a\.|mba|m\.eng)\b/i },
+    { rank: 2, label: "Bachelor's Degree", re: /\b(bachelor'?s|b\.s\.|b\.a\.|b\.eng|b\.tech|undergraduate degree)\b/i },
+    { rank: 1, label: "Associate's Degree", re: /\b(associate'?s|a\.s\.|a\.a\.)\b/i },
+  ];
+
+  const findHighestDegree = (text: string) => {
+    // Prefer lowest required degree in JD if phrased as "Bachelor's or Master's", highest on resume
+    const matches = DEGREE_LEVELS.filter((d) => d.re.test(text));
+    return matches;
+  };
+
+  const jdMatches = findHighestDegree(jdCore);
+  const resMatches = findHighestDegree(resumeText);
+
+  const jdDegreeObj = jdMatches.length > 0 ? jdMatches[jdMatches.length - 1] : null; // minimum acceptable
+  const resDegreeObj = resMatches.length > 0 ? resMatches[0] : null; // highest earned
+
+  let degreeStatus: EducationCertMatch['degreeStatus'] = 'unspecified';
+  if (jdDegreeObj && resDegreeObj) {
+    degreeStatus = resDegreeObj.rank >= jdDegreeObj.rank ? 'meets' : 'below';
+  } else if (jdDegreeObj && !resDegreeObj) {
+    degreeStatus = 'below';
+  }
+
+  const CERT_CATALOG: { label: string; re: RegExp }[] = [
+    { label: 'Security+', re: /\bsecurity\+|comptia\s+security\+/i },
+    { label: 'CISSP', re: /\bcissp\b/i },
+    { label: 'PMP', re: /\bpmp\b/i },
+    { label: 'AWS Certified', re: /\baws\s+certified\b/i },
+    { label: 'ISTQB', re: /\bistqb\b/i },
+    { label: 'Six Sigma', re: /\bsix\s+sigma\b/i },
+    { label: 'CISM', re: /\bcism\b/i },
+    { label: 'ITIL', re: /\bitil\b/i },
+    { label: 'Secret Clearance', re: /\b(active\s+)?(top\s+)?secret\s+clearance|ts\/sci\b/i },
+    { label: 'CPA', re: /\bcpa\b/i },
+  ];
+
+  const jdCerts = CERT_CATALOG.filter((c) => c.re.test(jdCore)).map((c) => c.label);
+  const matchedCerts = jdCerts.filter((label) => {
+    const def = CERT_CATALOG.find((c) => c.label === label);
+    return def ? def.re.test(resumeText) : false;
+  });
+  const missingCerts = jdCerts.filter((c) => !matchedCerts.includes(c));
+
+  return {
+    jdDegree: jdDegreeObj?.label ?? null,
+    resumeDegree: resDegreeObj?.label ?? null,
+    degreeStatus,
+    jdCerts,
+    matchedCerts,
+    missingCerts,
+  };
+}
+
+function buildActionableSuggestions(
+  jdCore: string,
+  matchedKeywords: KeywordItem[],
+  missingKeywords: KeywordItem[],
+  experienceMatch: ExperienceMatch,
+  educationCertMatch: EducationCertMatch,
+): ActionableSuggestions {
+  const firstLine = jdCore.split('\n').find((l) => l.trim().length > 4)?.trim() ?? 'Target Role';
+  const cleanTitle = firstLine.split(/[—–|]/)[0].trim().slice(0, 60);
+
+  const topMatched = matchedKeywords.slice(0, 3).map((k) => k.term);
+  const topMissing = missingKeywords.slice(0, 3).map((k) => k.term);
+  const yearsPhrase =
+    experienceMatch.resumeYears !== null
+      ? `${experienceMatch.resumeLabel} of experience`
+      : 'proven hands-on experience';
+
+  const tailoredSummary = `Results-driven ${cleanTitle} candidate with ${yearsPhrase}${
+    topMatched.length > 0 ? ` across ${topMatched.join(', ')}` : ''
+  }. Seeking to deliver measurable impact by applying expertise in ${
+    topMissing.length > 0 ? topMissing.join(', ') : 'cross-functional execution and quality delivery'
+  } to drive reliability and team velocity.`;
+
+  const skillsWithoutExperienceProof = matchedKeywords
+    .filter((k) => k.provenInExperience === false)
+    .slice(0, 6)
+    .map((k) => k.term);
+
+  const recommendations: string[] = [];
+  if (missingKeywords.length > 0) {
+    recommendations.push(
+      `Add missing high-priority JD skills where applicable: ${missingKeywords
+        .slice(0, 4)
+        .map((k) => k.term)
+        .join(', ')}.`,
+    );
+  }
+  if (skillsWithoutExperienceProof.length > 0) {
+    recommendations.push(
+      `Back up Skills-only keywords (${skillsWithoutExperienceProof.slice(0, 3).join(', ')}) with concrete Experience bullets showing how you applied them.`,
+    );
+  }
+  if (experienceMatch.status === 'below') {
+    recommendations.push(
+      `The JD asks for ${experienceMatch.jdLabel} while your resume shows ${experienceMatch.resumeLabel}. Highlight relevant projects, internships, or leadership scope to bridge the gap.`,
+    );
+  }
+  if (educationCertMatch.missingCerts.length > 0) {
+    recommendations.push(
+      `Mention required credentials/clearances if you hold them: ${educationCertMatch.missingCerts.join(', ')}.`,
+    );
+  }
+
+  return {
+    tailoredSummary,
+    skillsWithoutExperienceProof,
+    recommendations,
+  };
+}
+
 export function analyzeAtsMatch(jdText: string, resumeText: string): AtsAnalysisResult {
-  const cleanJd = jdText.trim();
+  const cleanJd = stripJdBoilerplate(jdText.trim());
   const cleanResume = resumeText.trim();
+  const { experienceText } = splitResumeSections(cleanResume);
 
   const matchedKeywords: KeywordItem[] = [];
   const missingKeywords: KeywordItem[] = [];
   const coveredAliases = new Set<string>();
 
-  // 1. Dictionary matching
+  // 1. Dictionary matching with Experience-proof tracking
   for (const skill of SKILL_DICTIONARY) {
     let jdCount = 0;
     for (const alias of skill.aliases) {
@@ -683,8 +903,10 @@ export function analyzeAtsMatch(jdText: string, resumeText: string): AtsAnalysis
     coveredAliases.add(skill.canonical.toLowerCase());
 
     let resumeCount = 0;
+    let expCount = 0;
     for (const alias of skill.aliases) {
       resumeCount += countOccurrences(cleanResume, alias);
+      expCount += countOccurrences(experienceText, alias);
     }
 
     const importance: 'required' | 'preferred' = skill.aliases.every((a) =>
@@ -700,6 +922,7 @@ export function analyzeAtsMatch(jdText: string, resumeText: string): AtsAnalysis
       jdCount,
       resumeCount,
       matched: resumeCount > 0,
+      provenInExperience: resumeCount > 0 ? expCount > 0 : false,
     };
 
     if (item.matched) {
@@ -713,6 +936,7 @@ export function analyzeAtsMatch(jdText: string, resumeText: string): AtsAnalysis
   const dynamicTerms = extractDynamicKeywords(cleanJd, coveredAliases);
   for (const dyn of dynamicTerms) {
     const resumeCount = countOccurrences(cleanResume, dyn.term);
+    const expCount = countOccurrences(experienceText, dyn.term);
     const item: KeywordItem = {
       term: dyn.term,
       category: 'domain',
@@ -720,6 +944,7 @@ export function analyzeAtsMatch(jdText: string, resumeText: string): AtsAnalysis
       jdCount: dyn.count,
       resumeCount,
       matched: resumeCount > 0,
+      provenInExperience: resumeCount > 0 ? expCount > 0 : false,
     };
     if (item.matched) {
       matchedKeywords.push(item);
@@ -736,14 +961,18 @@ export function analyzeAtsMatch(jdText: string, resumeText: string): AtsAnalysis
   matchedKeywords.sort(sortKeywords);
   missingKeywords.sort(sortKeywords);
 
-  // 3. Weighted Keyword Score (0-100)
+  // 3. Section-Weighted Keyword Score (0-100)
+  // Keywords proven in Experience get 1.0x credit; Skills-only keywords get 0.7x credit.
   const allKeywords = [...matchedKeywords, ...missingKeywords];
   const weightOf = (k: KeywordItem) =>
     (k.category === 'hard_skill' ? 2.0 : k.category === 'domain' ? 1.4 : 1.0) *
     (k.importance === 'required' ? 1.5 : 0.8);
 
   const totalWeight = allKeywords.reduce((sum, k) => sum + weightOf(k), 0);
-  const matchedWeight = matchedKeywords.reduce((sum, k) => sum + weightOf(k), 0);
+  const matchedWeight = matchedKeywords.reduce(
+    (sum, k) => sum + weightOf(k) * (k.provenInExperience ? 1.0 : 0.7),
+    0,
+  );
   const keywordMatch =
     totalWeight > 0 ? Math.round((matchedWeight / totalWeight) * 100) : 50;
 
@@ -758,24 +987,47 @@ export function analyzeAtsMatch(jdText: string, resumeText: string): AtsAnalysis
   const passedChecks = sectionChecks.filter((c) => c.passed).length;
   const atsFormatting = Math.round((passedChecks / sectionChecks.length) * 100);
 
-  // 6. Role & Seniority Alignment Score
+  // 6. Context Similarity (TF-IDF Bigram Cosine) & Role/Seniority Alignment
+  const contextSimilarity = computeContextSimilarity(cleanJd, cleanResume);
+  const experienceMatch = extractExperienceMatch(cleanJd, cleanResume);
+  const educationCertMatch = extractEducationAndCerts(cleanJd, cleanResume);
+
   const seniorityTerms = ['senior', 'staff', 'principal', 'lead', 'manager', 'director', 'junior', 'intern'];
   const jdSeniority = seniorityTerms.filter((t) => new RegExp(`\\b${t}\\b`, 'i').test(cleanJd));
   const resumeHasSeniority =
     jdSeniority.length === 0 ||
     jdSeniority.some((t) => new RegExp(`\\b${t}\\b`, 'i').test(cleanResume));
-  const roleAlignment = resumeHasSeniority ? 90 : 65;
 
-  // Overall weighted ATS score
+  const titleLine = cleanJd.split('\n')[0] ?? '';
+  const titleWords = titleLine
+    .toLowerCase()
+    .replace(/[^a-z\s]/g, ' ')
+    .split(/\s+/)
+    .filter((w) => w.length >= 3 && !STOP_WORDS.has(w));
+  const titleHits = titleWords.filter((w) => new RegExp(`\\b${w}\\b`, 'i').test(cleanResume)).length;
+  const titleScore = titleWords.length > 0 ? Math.round((titleHits / titleWords.length) * 100) : 80;
+
+  const yearsBonus =
+    experienceMatch.status === 'meets' ? 95 : experienceMatch.status === 'close' ? 75 : experienceMatch.status === 'below' ? 45 : 80;
+
+  const roleAlignment = Math.round(
+    (resumeHasSeniority ? 90 : 60) * 0.3 +
+      titleScore * 0.35 +
+      yearsBonus * 0.2 +
+      contextSimilarity * 0.15,
+  );
+
+  // Overall weighted ATS score (includes Keyword Match + Context Similarity + Impact + Formatting + Role Alignment)
   const overallScore = Math.max(
     5,
     Math.min(
       99,
       Math.round(
-        keywordMatch * 0.55 +
+        keywordMatch * 0.45 +
+          contextSimilarity * 0.15 +
           impactMetrics * 0.15 +
-          atsFormatting * 0.15 +
-          roleAlignment * 0.15,
+          atsFormatting * 0.12 +
+          roleAlignment * 0.13,
       ),
     ),
   );
@@ -858,7 +1110,13 @@ export function analyzeAtsMatch(jdText: string, resumeText: string): AtsAnalysis
     return b.count - a.count;
   });
 
-  const experienceMatch = extractExperienceMatch(cleanJd, cleanResume);
+  const suggestions = buildActionableSuggestions(
+    cleanJd,
+    matchedKeywords,
+    missingKeywords,
+    experienceMatch,
+    educationCertMatch,
+  );
 
   return {
     overallScore,
@@ -868,9 +1126,12 @@ export function analyzeAtsMatch(jdText: string, resumeText: string): AtsAnalysis
       impactMetrics,
       atsFormatting,
       roleAlignment,
+      contextSimilarity,
     },
     summary,
     experienceMatch,
+    educationCertMatch,
+    suggestions,
     matchedKeywords,
     missingKeywords,
     resumeSkills,

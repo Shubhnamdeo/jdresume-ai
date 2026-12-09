@@ -2,11 +2,13 @@ import React, { useState } from 'react';
 import {
   AlertCircle,
   ArrowRight,
+  Award,
   Check,
   CheckCircle2,
   Clock,
   Copy,
   FileCheck2,
+  Lightbulb,
   Sparkles,
   Target,
   TrendingUp,
@@ -45,10 +47,11 @@ export const ResultsDashboard: React.FC<ResultsDashboardProps> = ({ result }) =>
       : result.missingKeywords;
 
   const subScoreRows = [
-    { label: 'Keyword Match', weight: '55%', value: result.subScores.keywordMatch },
+    { label: 'Keyword Match', weight: '45%', value: result.subScores.keywordMatch },
+    { label: 'Context Similarity', weight: '15%', value: result.subScores.contextSimilarity },
     { label: 'Impact & Metrics', weight: '15%', value: result.subScores.impactMetrics },
-    { label: 'ATS Formatting', weight: '15%', value: result.subScores.atsFormatting },
-    { label: 'Role Alignment', weight: '15%', value: result.subScores.roleAlignment },
+    { label: 'Role Alignment', weight: '13%', value: result.subScores.roleAlignment },
+    { label: 'ATS Formatting', weight: '12%', value: result.subScores.atsFormatting },
   ];
 
   return (
@@ -206,6 +209,46 @@ export const ResultsDashboard: React.FC<ResultsDashboardProps> = ({ result }) =>
             </p>
           </div>
         </div>
+
+        {/* Education & Certifications Strip */}
+        {(result.educationCertMatch.jdDegree ||
+          result.educationCertMatch.resumeDegree ||
+          result.educationCertMatch.jdCerts.length > 0) && (
+          <div className="mt-4 flex flex-wrap items-center gap-2.5 border-t border-slate-100 pt-4 text-xs">
+            <span className="inline-flex items-center gap-1.5 font-semibold text-slate-600">
+              <Award className="h-3.5 w-3.5 text-indigo-600" />
+              Education &amp; Certs:
+            </span>
+            {result.educationCertMatch.jdDegree && (
+              <span
+                className={`rounded-md border px-2.5 py-1 font-medium ${
+                  result.educationCertMatch.degreeStatus === 'meets'
+                    ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                    : 'border-amber-200 bg-amber-50 text-amber-800'
+                }`}
+              >
+                JD: {result.educationCertMatch.jdDegree} • You:{' '}
+                {result.educationCertMatch.resumeDegree ?? 'Not detected'}
+              </span>
+            )}
+            {result.educationCertMatch.matchedCerts.map((cert) => (
+              <span
+                key={`cert-m-${cert}`}
+                className="rounded-md border border-emerald-200 bg-emerald-50 px-2.5 py-1 font-medium text-emerald-800"
+              >
+                ✓ {cert}
+              </span>
+            ))}
+            {result.educationCertMatch.missingCerts.map((cert) => (
+              <span
+                key={`cert-x-${cert}`}
+                className="rounded-md border border-rose-200 bg-rose-50 px-2.5 py-1 font-medium text-rose-800"
+              >
+                Missing: {cert}
+              </span>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* 3. Skills & Keyword Diff (Green vs Red) */}
@@ -447,7 +490,92 @@ export const ResultsDashboard: React.FC<ResultsDashboardProps> = ({ result }) =>
         )}
       </div>
 
-      {/* 3. Exactly What to Rewrite */}
+      {/* 4. Suggestions to Improve Your Match (Read-Only Advice) */}
+      <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
+        <div className="flex items-center gap-2.5 border-b border-slate-100 pb-4">
+          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-50 text-amber-600">
+            <Lightbulb className="h-4 w-4" />
+          </div>
+          <div>
+            <h2 className="font-display text-lg font-bold text-slate-900">
+              Suggestions to Improve Your Match
+            </h2>
+            <p className="text-sm text-slate-500">
+              Read-only recommendations based on your match gaps — nothing is altered in your resume.
+            </p>
+          </div>
+        </div>
+
+        <div className="mt-5 space-y-4">
+          {/* Actionable Recommendations */}
+          {result.suggestions.recommendations.length > 0 && (
+            <ul className="space-y-2">
+              {result.suggestions.recommendations.map((rec, i) => (
+                <li
+                  key={i}
+                  className="flex items-start gap-2.5 rounded-xl border border-slate-200/80 bg-slate-50/70 px-4 py-3 text-sm text-slate-700"
+                >
+                  <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-indigo-100 text-[11px] font-bold text-indigo-700">
+                    {i + 1}
+                  </span>
+                  <span>{rec}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+
+          {/* Skills Listed Without Experience Proof */}
+          {result.suggestions.skillsWithoutExperienceProof.length > 0 && (
+            <div className="rounded-xl border border-amber-200 bg-amber-50/50 p-4">
+              <p className="text-xs font-bold uppercase tracking-wider text-amber-800">
+                Skills Found Only in Your Skills Section (No Experience Bullet Proof)
+              </p>
+              <p className="mt-1 text-xs text-amber-900/80">
+                ATS &amp; recruiters weight keywords higher when they appear inside Experience bullets. Consider mentioning these in a role bullet:
+              </p>
+              <div className="mt-2.5 flex flex-wrap gap-1.5">
+                {result.suggestions.skillsWithoutExperienceProof.map((skill) => (
+                  <span
+                    key={skill}
+                    className="rounded-md border border-amber-300 bg-white px-2.5 py-1 text-xs font-medium text-amber-900"
+                  >
+                    {skill}
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Tailored Summary Suggestion */}
+          <div className="rounded-xl border border-indigo-200/80 bg-indigo-50/40 p-4">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-bold uppercase tracking-wider text-indigo-800">
+                Suggested Tailored Summary (Optional Copy)
+              </span>
+              <button
+                type="button"
+                onClick={() => handleCopy('suggested-summary', result.suggestions.tailoredSummary)}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-white px-3 py-1 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-50"
+              >
+                {copiedId === 'suggested-summary' ? (
+                  <>
+                    <Check className="h-3.5 w-3.5 text-emerald-600" /> Copied
+                  </>
+                ) : (
+                  <>
+                    <Copy className="h-3.5 w-3.5" /> Copy Summary
+                  </>
+                )}
+              </button>
+            </div>
+            <p className="mt-2 text-sm leading-relaxed text-slate-800">
+              {result.suggestions.tailoredSummary}
+            </p>
+          </div>
+        </div>
+      </div>
+
+      {/* 5. Exactly What to Rewrite */}
       <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
         <div className="flex items-center gap-2.5 border-b border-slate-100 pb-4">
           <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600">
