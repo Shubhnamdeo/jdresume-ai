@@ -1,4 +1,4 @@
-name: Deploy JDResume.ai to GitHub Pages
+name: Deploy JDMatcher to GitHub Pages
 
 on:
   push:
