@@ -43,11 +43,6 @@ export const ResultsDashboard: React.FC<ResultsDashboardProps> = ({ result }) =>
       ? result.missingKeywords.filter((k) => k.importance === 'required')
       : result.missingKeywords;
 
-  const filteredMatched =
-    keywordFilter === 'required'
-      ? result.matchedKeywords.filter((k) => k.importance === 'required')
-      : result.matchedKeywords;
-
   const subScoreRows = [
     { label: 'Keyword Match', weight: '55%', value: result.subScores.keywordMatch },
     { label: 'Impact & Metrics', weight: '15%', value: result.subScores.impactMetrics },
@@ -164,22 +159,22 @@ export const ResultsDashboard: React.FC<ResultsDashboardProps> = ({ result }) =>
         </div>
 
         <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-2">
-          {/* Matched Skills (Green — Skills You Have) */}
+          {/* Skills You Have (Green — All Skills Detected on Your Resume) */}
           <div className="rounded-xl border border-emerald-200/80 bg-emerald-50/40 p-5">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <CheckCircle2 className="h-4 w-4 text-emerald-600" />
                 <h3 className="text-sm font-bold text-slate-900">
-                  Skills You Have ({filteredMatched.length})
+                  Skills You Have ({result.resumeSkills.length})
                 </h3>
               </div>
-              {filteredMatched.length > 0 && (
+              {result.resumeSkills.length > 0 && (
                 <button
                   type="button"
                   onClick={() =>
                     handleCopy(
                       'matched-all',
-                      filteredMatched.map((k) => k.term).join(', '),
+                      result.resumeSkills.map((k) => k.term).join(', '),
                     )
                   }
                   className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-white px-2.5 py-1 text-xs font-medium text-emerald-700 transition hover:bg-emerald-50"
@@ -197,27 +192,37 @@ export const ResultsDashboard: React.FC<ResultsDashboardProps> = ({ result }) =>
               )}
             </div>
 
-            {filteredMatched.length === 0 ? (
+            {result.resumeSkills.length === 0 ? (
               <p className="mt-4 text-sm text-slate-500">
-                No matched skills detected yet. Check your resume formatting or paste plain text.
+                No skills detected yet. Add a Skills section or paste plain text.
               </p>
             ) : (
               <div className="mt-4 flex flex-wrap gap-2">
-                {filteredMatched.map((kw) => {
-                  const chipId = `matched-${kw.term}`;
+                {result.resumeSkills.map((sk) => {
+                  const chipId = `matched-${sk.term}`;
                   return (
                     <button
                       type="button"
-                      key={kw.term}
-                      onClick={() => handleCopy(chipId, kw.term)}
-                      title={`${CATEGORY_LABEL[kw.category]} • Resume: ${kw.resumeCount}x | Click to copy`}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-white px-2.5 py-1.5 text-xs font-medium text-emerald-900 shadow-2xs transition hover:border-emerald-400 hover:bg-emerald-50"
+                      key={sk.term}
+                      onClick={() => handleCopy(chipId, sk.term)}
+                      title={
+                        sk.matchesJd
+                          ? `Matches JD • Found ${sk.count}x on resume | Click to copy`
+                          : `On your resume (${sk.count}x) | Click to copy`
+                      }
+                      className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium shadow-2xs transition ${
+                        sk.matchesJd
+                          ? 'border-emerald-300 bg-emerald-100/70 text-emerald-950 hover:border-emerald-500'
+                          : 'border-emerald-200 bg-white text-emerald-900 hover:border-emerald-400 hover:bg-emerald-50'
+                      }`}
                     >
                       <Check className="h-3 w-3 text-emerald-600" />
-                      {copiedId === chipId ? 'Copied!' : kw.term}
-                      <span className="font-mono text-[10px] text-emerald-700">
-                        {kw.resumeCount}x
-                      </span>
+                      {copiedId === chipId ? 'Copied!' : sk.term}
+                      {sk.matchesJd && (
+                        <span className="rounded bg-emerald-600 px-1 py-0.5 text-[9px] font-bold uppercase text-white">
+                          JD
+                        </span>
+                      )}
                     </button>
                   );
                 })}
@@ -299,18 +304,21 @@ export const ResultsDashboard: React.FC<ResultsDashboardProps> = ({ result }) =>
         </div>
 
         {/* Ready-to-Paste Combined Skills Diff */}
-        {(filteredMatched.length > 0 || filteredMissing.length > 0) && (
+        {(result.resumeSkills.length > 0 || filteredMissing.length > 0) && (
           <div className="mt-5 rounded-xl border border-slate-200 bg-slate-50/80 p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-xs font-bold uppercase tracking-wider text-slate-600">
-                Side-by-Side Skills Diff (Green = In Resume, Red = Missing)
+                Side-by-Side Skills Diff (Green = Your Skills, Red = Missing from Resume)
               </span>
               <button
                 type="button"
                 onClick={() =>
                   handleCopy(
                     'combined-skills',
-                    [...filteredMatched, ...filteredMissing].map((k) => k.term).join(' • '),
+                    [
+                      ...result.resumeSkills.map((k) => k.term),
+                      ...filteredMissing.map((k) => k.term),
+                    ].join(' • '),
                   )
                 }
                 className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-2xs transition hover:bg-indigo-50 hover:text-indigo-700"
@@ -329,7 +337,7 @@ export const ResultsDashboard: React.FC<ResultsDashboardProps> = ({ result }) =>
               </button>
             </div>
             <div className="mt-3 flex flex-wrap gap-1.5 text-xs">
-              {filteredMatched.map((k) => (
+              {result.resumeSkills.map((k) => (
                 <span
                   key={`diff-m-${k.term}`}
                   className="rounded-md border border-emerald-300 bg-emerald-100/80 px-2 py-0.5 font-medium text-emerald-900"

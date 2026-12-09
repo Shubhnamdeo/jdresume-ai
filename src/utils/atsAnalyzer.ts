@@ -25,6 +25,12 @@ export interface SectionCheck {
   detail: string;
 }
 
+export interface ResumeSkillItem {
+  term: string;
+  matchesJd: boolean;
+  count: number;
+}
+
 export interface AtsAnalysisResult {
   overallScore: number;
   grade: 'Strong Match' | 'Good Match' | 'Needs Tailoring' | 'Low Match';
@@ -37,6 +43,7 @@ export interface AtsAnalysisResult {
   summary: string;
   matchedKeywords: KeywordItem[];
   missingKeywords: KeywordItem[];
+  resumeSkills: ResumeSkillItem[];
   rewrites: RewriteSuggestion[];
   sectionChecks: SectionCheck[];
   stats: {
@@ -250,18 +257,19 @@ function extractDynamicKeywords(
     if (
       token.length < 2 ||
       STOP_WORDS.has(lower) ||
-      /^\d+$/.test(token) ||
+      !/[a-zA-Z]/.test(token) ||
+      /^\d+[+.]?$/.test(token) ||
       alreadyCoveredTerms.has(lower)
     ) {
       continue;
     }
 
-    // Only accept tokens that look like real tools/tech (CamelCase, contains +/#/./_, or alphanumeric code)
+    // Only accept tokens that look like real tools/tech (CamelCase, contains +/#/. with letters, or alphanumeric code like S3/EC2)
     const isTechPattern =
-      /[+#]/.test(token) ||
+      (/[+#]/.test(token) && /[a-zA-Z]/.test(token)) ||
       /[a-z][A-Z]/.test(token) ||
-      (/\./.test(token) && /[a-z]/i.test(token)) ||
-      (/[a-zA-Z]/.test(token) && /\d/.test(token));
+      (/\./.test(token) && /[a-zA-Z]{2,}/.test(token)) ||
+      (/^[A-Za-z]{2,}\d+$/.test(token));
 
     if (!isTechPattern) continue;
 
@@ -629,6 +637,59 @@ export function analyzeAtsMatch(jdText: string, resumeText: string): AtsAnalysis
 
   const rewrites = buildRewriteSuggestions(cleanResume, bullets, missingKeywords);
 
+  // 7. Extract ALL skills the candidate has on their resume (matched to JD + additional resume skills)
+  const matchedTermSet = new Set(matchedKeywords.map((k) => k.term.toLowerCase()));
+  const resumeSkillMap = new Map<string, ResumeSkillItem>();
+
+  for (const skill of SKILL_DICTIONARY) {
+    let count = 0;
+    for (const alias of skill.aliases) {
+      count += countOccurrences(cleanResume, alias);
+    }
+    if (count > 0) {
+      resumeSkillMap.set(skill.canonical.toLowerCase(), {
+        term: skill.canonical,
+        matchesJd: matchedTermSet.has(skill.canonical.toLowerCase()),
+        count,
+      });
+    }
+  }
+
+  // Also parse items from any explicit "Skills:" / "Technical Skills:" line on the resume
+  const resumeLines = cleanResume.split('\n');
+  for (let i = 0; i < resumeLines.length; i++) {
+    const line = resumeLines[i].trim();
+    const isInlineSkills = /^(technical\s+|core\s+|key\s+)?skills\s*[:\-]\s*(.+)$/i.exec(line);
+    const isSkillsHeader = /^(technical\s+|core\s+|key\s+)?skills$/i.test(line);
+    const rawItemsLine = isInlineSkills
+      ? isInlineSkills[2]
+      : isSkillsHeader && resumeLines[i + 1]
+        ? resumeLines[i + 1]
+        : null;
+
+    if (rawItemsLine) {
+      const parts = rawItemsLine
+        .split(/[,•|;]+/)
+        .map((p) => p.replace(/^[\s\-*]+|[\s.]+$/g, '').trim())
+        .filter((p) => p.length >= 2 && p.length <= 36 && /[a-zA-Z]/.test(p) && !STOP_WORDS.has(p.toLowerCase()));
+      for (const part of parts) {
+        const key = part.toLowerCase();
+        if (!resumeSkillMap.has(key)) {
+          resumeSkillMap.set(key, {
+            term: part,
+            matchesJd: matchedTermSet.has(key),
+            count: 1,
+          });
+        }
+      }
+    }
+  }
+
+  const resumeSkills = Array.from(resumeSkillMap.values()).sort((a, b) => {
+    if (a.matchesJd !== b.matchesJd) return a.matchesJd ? -1 : 1;
+    return b.count - a.count;
+  });
+
   return {
     overallScore,
     grade,
@@ -641,6 +702,7 @@ export function analyzeAtsMatch(jdText: string, resumeText: string): AtsAnalysis
     summary,
     matchedKeywords,
     missingKeywords,
+    resumeSkills,
     rewrites,
     sectionChecks,
     stats: {
