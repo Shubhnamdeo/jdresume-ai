@@ -31,6 +31,17 @@ export interface ResumeSkillItem {
   count: number;
 }
 
+export interface ExperienceMatch {
+  jdRequiredYears: number | null;
+  jdMaxYears: number | null;
+  jdLabel: string;
+  jdSnippet: string | null;
+  resumeYears: number | null;
+  resumeLabel: string;
+  resumeSource: string;
+  status: 'meets' | 'close' | 'below' | 'unspecified';
+}
+
 export interface AtsAnalysisResult {
   overallScore: number;
   grade: 'Strong Match' | 'Good Match' | 'Needs Tailoring' | 'Low Match';
@@ -41,6 +52,7 @@ export interface AtsAnalysisResult {
     roleAlignment: number;
   };
   summary: string;
+  experienceMatch: ExperienceMatch;
   matchedKeywords: KeywordItem[];
   missingKeywords: KeywordItem[];
   resumeSkills: ResumeSkillItem[];
@@ -495,6 +507,162 @@ function buildRewriteSuggestions(
   return suggestions;
 }
 
+function extractExperienceMatch(jdText: string, resumeText: string): ExperienceMatch {
+  // 1. Extract required years from JD
+  const jdPatterns = [
+    /(?:minimum(?:\s+of)?|at\s+least)?\s*(\d{1,2})\s*(?:\+|(?:\s*(?:to|-|–)\s*(\d{1,2})))?\s*\+?\s*years?(?:\s+of)?(?:\s+[a-z/+&-]+){0,4}\s*(?:experience|exp\b)/gi,
+    /(\d{1,2})\+\s*years?\b/gi,
+  ];
+
+  let jdRequiredYears: number | null = null;
+  let jdMaxYears: number | null = null;
+  let jdHasPlus = false;
+  let jdSnippet: string | null = null;
+
+  for (const pattern of jdPatterns) {
+    let match: RegExpExecArray | null;
+    while ((match = pattern.exec(jdText)) !== null) {
+      const minVal = parseInt(match[1], 10);
+      const maxVal = match[2] ? parseInt(match[2], 10) : null;
+      if (minVal > 25) continue; // Ignore non-experience numbers
+      if (jdRequiredYears === null || minVal > jdRequiredYears) {
+        jdRequiredYears = minVal;
+        jdMaxYears = maxVal && maxVal >= minVal ? maxVal : null;
+        jdHasPlus = match[0].includes('+');
+        const lineStart = jdText.lastIndexOf('\n', match.index) + 1;
+        const lineEnd = jdText.indexOf('\n', match.index);
+        jdSnippet = jdText
+          .slice(lineStart, lineEnd === -1 ? jdText.length : lineEnd)
+          .replace(/^[•\-*▪◦‣–—]\s*/, '')
+          .trim()
+          .slice(0, 140);
+      }
+    }
+  }
+
+  const jdLabel =
+    jdRequiredYears === null
+      ? 'Not specified'
+      : jdMaxYears !== null
+        ? `${jdRequiredYears}–${jdMaxYears} years`
+        : `${jdRequiredYears}${jdHasPlus ? '+' : ''} year${jdRequiredYears === 1 && !jdHasPlus ? '' : 's'}`;
+
+  // 2. Extract years from Resume (explicit mention + work history date ranges)
+  let explicitYears: number | null = null;
+  const explicitMatch =
+    /(\d{1,2})\s*\+?\s*years?(?:\s+of)?(?:\s+[a-z/+&-]+){0,3}\s*(?:experience|exp\b)/i.exec(
+      resumeText,
+    );
+  if (explicitMatch) {
+    const val = parseInt(explicitMatch[1], 10);
+    if (val <= 40) explicitYears = val;
+  }
+
+  // Parse date ranges like "2020 – Present", "Jan 2021 - Dec 2024", "05/2019 - 08/2023"
+  const currentYear = new Date().getFullYear();
+  const currentMonth = new Date().getMonth() + 1;
+  const MONTH_MAP: Record<string, number> = {
+    jan: 1, january: 1, feb: 2, february: 2, mar: 3, march: 3, apr: 4, april: 4,
+    may: 5, jun: 6, june: 6, jul: 7, july: 7, aug: 8, august: 8,
+    sep: 9, sept: 9, september: 9, oct: 10, october: 10, nov: 11, november: 11, dec: 12, december: 12,
+  };
+
+  // Ignore education section when summing work date ranges
+  const eduIdx = resumeText.search(/\b(education|academic background)\b/i);
+  const workText = eduIdx > 80 ? resumeText.slice(0, eduIdx) : resumeText;
+
+  const dateRangeRe =
+    /(?:(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t|tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s+|(\d{1,2})\/)?(19\d{2}|20\d{2})\s*(?:-|–|—|to)\s*(?:(present|current|now|till\s*date)|(?:(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t|tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s+|(\d{1,2})\/)?(19\d{2}|20\d{2}))/gi;
+
+  const intervals: [number, number][] = [];
+  let dateMatch: RegExpExecArray | null;
+  while ((dateMatch = dateRangeRe.exec(workText)) !== null) {
+    const startMonth = dateMatch[1]
+      ? MONTH_MAP[dateMatch[1].toLowerCase()] ?? 1
+      : dateMatch[2]
+        ? Math.min(12, Math.max(1, parseInt(dateMatch[2], 10)))
+        : 1;
+    const startYear = parseInt(dateMatch[3], 10);
+
+    let endYear = currentYear;
+    let endMonth = currentMonth;
+    if (!dateMatch[4]) {
+      endYear = parseInt(dateMatch[7], 10);
+      endMonth = dateMatch[5]
+        ? MONTH_MAP[dateMatch[5].toLowerCase()] ?? 12
+        : dateMatch[6]
+          ? Math.min(12, Math.max(1, parseInt(dateMatch[6], 10)))
+          : 12;
+    }
+
+    const startTotal = startYear * 12 + startMonth;
+    const endTotal = endYear * 12 + endMonth;
+    if (endTotal >= startTotal && startYear >= 1980 && endYear <= currentYear + 1) {
+      intervals.push([startTotal, endTotal]);
+    }
+  }
+
+  let dateYears: number | null = null;
+  if (intervals.length > 0) {
+    intervals.sort((a, b) => a[0] - b[0]);
+    const merged: [number, number][] = [intervals[0]];
+    for (let i = 1; i < intervals.length; i++) {
+      const prev = merged[merged.length - 1];
+      const curr = intervals[i];
+      if (curr[0] <= prev[1]) {
+        prev[1] = Math.max(prev[1], curr[1]);
+      } else {
+        merged.push(curr);
+      }
+    }
+    const totalMonths = merged.reduce((sum, [s, e]) => sum + Math.max(1, e - s + 1), 0);
+    dateYears = Math.round((totalMonths / 12) * 10) / 10;
+  }
+
+  let resumeYears: number | null = null;
+  let resumeSource = 'Not detected on resume';
+  if (dateYears !== null && explicitYears !== null) {
+    resumeYears = Math.max(dateYears, explicitYears);
+    resumeSource =
+      explicitYears >= dateYears
+        ? `Stated on resume & verified across ${intervals.length} role${intervals.length > 1 ? 's' : ''}`
+        : `Calculated from ${intervals.length} work date range${intervals.length > 1 ? 's' : ''}`;
+  } else if (dateYears !== null) {
+    resumeYears = dateYears;
+    resumeSource = `Calculated from ${intervals.length} work date range${intervals.length > 1 ? 's' : ''}`;
+  } else if (explicitYears !== null) {
+    resumeYears = explicitYears;
+    resumeSource = 'Explicitly stated on resume';
+  }
+
+  const resumeLabel =
+    resumeYears === null
+      ? 'Not detected'
+      : `${Number.isInteger(resumeYears) ? resumeYears : resumeYears.toFixed(1)} year${resumeYears === 1 ? '' : 's'}`;
+
+  let status: ExperienceMatch['status'] = 'unspecified';
+  if (jdRequiredYears !== null && resumeYears !== null) {
+    if (resumeYears >= jdRequiredYears) {
+      status = 'meets';
+    } else if (resumeYears >= jdRequiredYears - 1) {
+      status = 'close';
+    } else {
+      status = 'below';
+    }
+  }
+
+  return {
+    jdRequiredYears,
+    jdMaxYears,
+    jdLabel,
+    jdSnippet,
+    resumeYears,
+    resumeLabel,
+    resumeSource,
+    status,
+  };
+}
+
 export function analyzeAtsMatch(jdText: string, resumeText: string): AtsAnalysisResult {
   const cleanJd = jdText.trim();
   const cleanResume = resumeText.trim();
@@ -690,6 +858,8 @@ export function analyzeAtsMatch(jdText: string, resumeText: string): AtsAnalysis
     return b.count - a.count;
   });
 
+  const experienceMatch = extractExperienceMatch(cleanJd, cleanResume);
+
   return {
     overallScore,
     grade,
@@ -700,6 +870,7 @@ export function analyzeAtsMatch(jdText: string, resumeText: string): AtsAnalysis
       roleAlignment,
     },
     summary,
+    experienceMatch,
     matchedKeywords,
     missingKeywords,
     resumeSkills,

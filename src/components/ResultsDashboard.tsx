@@ -4,6 +4,7 @@ import {
   ArrowRight,
   Check,
   CheckCircle2,
+  Clock,
   Copy,
   FileCheck2,
   Sparkles,
@@ -119,7 +120,95 @@ export const ResultsDashboard: React.FC<ResultsDashboardProps> = ({ result }) =>
         </div>
       </div>
 
-      {/* 2. Skills & Keyword Diff (Green vs Red) */}
+      {/* 2. Years of Experience Comparison */}
+      <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-7">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600">
+              <Clock className="h-4 w-4" />
+            </div>
+            <div>
+              <h2 className="font-display text-lg font-bold text-slate-900">
+                Years of Experience
+              </h2>
+              <p className="text-xs text-slate-500">
+                Required by the job description vs. detected on your resume.
+              </p>
+            </div>
+          </div>
+
+          <span
+            className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold ${
+              result.experienceMatch.status === 'meets'
+                ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                : result.experienceMatch.status === 'close'
+                  ? 'border-amber-200 bg-amber-50 text-amber-700'
+                  : result.experienceMatch.status === 'below'
+                    ? 'border-rose-200 bg-rose-50 text-rose-700'
+                    : 'border-slate-200 bg-slate-50 text-slate-600'
+            }`}
+          >
+            {result.experienceMatch.status === 'meets' && (
+              <>
+                <CheckCircle2 className="h-3.5 w-3.5" /> Meets Requirement
+              </>
+            )}
+            {result.experienceMatch.status === 'close' && (
+              <>
+                <AlertCircle className="h-3.5 w-3.5" /> Close Match (Within 1 yr)
+              </>
+            )}
+            {result.experienceMatch.status === 'below' && (
+              <>
+                <XCircle className="h-3.5 w-3.5" /> Below JD Requirement
+              </>
+            )}
+            {result.experienceMatch.status === 'unspecified' && 'Check Manually'}
+          </span>
+        </div>
+
+        <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+              Required in JD
+            </span>
+            <p className="font-display mt-1 text-2xl font-extrabold text-slate-900">
+              {result.experienceMatch.jdLabel}
+            </p>
+            {result.experienceMatch.jdSnippet ? (
+              <p className="mt-1.5 line-clamp-2 text-xs text-slate-500">
+                “{result.experienceMatch.jdSnippet}”
+              </p>
+            ) : (
+              <p className="mt-1.5 text-xs text-slate-400">
+                No explicit years requirement found in JD.
+              </p>
+            )}
+          </div>
+
+          <div
+            className={`rounded-xl border p-4 ${
+              result.experienceMatch.status === 'meets'
+                ? 'border-emerald-200 bg-emerald-50/40'
+                : result.experienceMatch.status === 'below'
+                  ? 'border-rose-200 bg-rose-50/40'
+                  : 'border-slate-200 bg-slate-50/70'
+            }`}
+          >
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+              Your Resume Has
+            </span>
+            <p className="font-display mt-1 text-2xl font-extrabold text-slate-900">
+              {result.experienceMatch.resumeLabel}
+            </p>
+            <p className="mt-1.5 text-xs text-slate-600">
+              {result.experienceMatch.resumeSource}
+            </p>
+          </div>
+        </div>
+      </div>
+
+      {/* 3. Skills & Keyword Diff (Green vs Red) */}
       <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
         <div className="flex flex-col justify-between gap-3 border-b border-slate-100 pb-4 sm:flex-row sm:items-center">
           <div>
