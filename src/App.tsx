@@ -104,7 +104,7 @@ export function App() {
             </div>
             <div className="flex items-baseline gap-2">
               <span className="font-display text-lg font-extrabold tracking-tight text-slate-900">
-                JDResume<span className="text-indigo-600">.ai</span>
+                JD<span className="text-indigo-600">Matcher</span>
               </span>
               <span className="hidden rounded-md bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-700 sm:inline-block">
                 Free ATS Resume Checker
@@ -143,7 +143,7 @@ export function App() {
           </h1>
           <p className="mt-3 text-base leading-relaxed text-slate-600 sm:text-lg">
             Paste a job description, upload your resume, and instantly see how well you match.{' '}
-            <span className="font-semibold text-slate-800">JDResume.ai</span> shows your ATS
+            <span className="font-semibold text-slate-800">JDMatcher</span> shows your ATS
             match score, the keywords you are missing, and exactly what to rewrite — so you
             can tailor your resume to any job in minutes.
           </p>
@@ -337,7 +337,7 @@ export function App() {
 
       <footer className="mt-16 border-t border-slate-200 bg-white py-6 text-center text-xs text-slate-500">
         <div className="mx-auto max-w-6xl px-4 sm:px-6">
-          <span className="font-semibold text-slate-700">JDResume.ai</span> — Free ATS Resume
+          <span className="font-semibold text-slate-700">JDMatcher</span> — Free ATS Resume
           Checker. All file parsing and keyword matching happens locally in your browser; your
           resume is never uploaded to a server.
         </div>

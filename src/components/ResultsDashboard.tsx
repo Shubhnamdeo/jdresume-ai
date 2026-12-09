@@ -124,15 +124,15 @@ export const ResultsDashboard: React.FC<ResultsDashboardProps> = ({ result }) =>
         </div>
       </div>
 
-      {/* 2. Missing vs Matched Keywords */}
+      {/* 2. Skills & Keyword Diff (Green vs Red) */}
       <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
         <div className="flex flex-col justify-between gap-3 border-b border-slate-100 pb-4 sm:flex-row sm:items-center">
           <div>
             <h2 className="font-display text-lg font-bold text-slate-900">
-              Keyword Gap Analysis
+              Skills &amp; Keyword Diff
             </h2>
             <p className="text-sm text-slate-500">
-              Exact skills and domain terms extracted from the job description.
+              Green = skills you already have • Red = missing from your resume. Click any skill or copy a full list.
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -164,13 +164,74 @@ export const ResultsDashboard: React.FC<ResultsDashboardProps> = ({ result }) =>
         </div>
 
         <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-2">
-          {/* Missing Keywords */}
+          {/* Matched Skills (Green — Skills You Have) */}
+          <div className="rounded-xl border border-emerald-200/80 bg-emerald-50/40 p-5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+                <h3 className="text-sm font-bold text-slate-900">
+                  Skills You Have ({filteredMatched.length})
+                </h3>
+              </div>
+              {filteredMatched.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    handleCopy(
+                      'matched-all',
+                      filteredMatched.map((k) => k.term).join(', '),
+                    )
+                  }
+                  className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-white px-2.5 py-1 text-xs font-medium text-emerald-700 transition hover:bg-emerald-50"
+                >
+                  {copiedId === 'matched-all' ? (
+                    <>
+                      <Check className="h-3 w-3" /> Copied
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="h-3 w-3" /> Copy Your Skills
+                    </>
+                  )}
+                </button>
+              )}
+            </div>
+
+            {filteredMatched.length === 0 ? (
+              <p className="mt-4 text-sm text-slate-500">
+                No matched skills detected yet. Check your resume formatting or paste plain text.
+              </p>
+            ) : (
+              <div className="mt-4 flex flex-wrap gap-2">
+                {filteredMatched.map((kw) => {
+                  const chipId = `matched-${kw.term}`;
+                  return (
+                    <button
+                      type="button"
+                      key={kw.term}
+                      onClick={() => handleCopy(chipId, kw.term)}
+                      title={`${CATEGORY_LABEL[kw.category]} • Resume: ${kw.resumeCount}x | Click to copy`}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-white px-2.5 py-1.5 text-xs font-medium text-emerald-900 shadow-2xs transition hover:border-emerald-400 hover:bg-emerald-50"
+                    >
+                      <Check className="h-3 w-3 text-emerald-600" />
+                      {copiedId === chipId ? 'Copied!' : kw.term}
+                      <span className="font-mono text-[10px] text-emerald-700">
+                        {kw.resumeCount}x
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {/* Missing Skills (Red — Need to Add) */}
           <div className="rounded-xl border border-rose-200/80 bg-rose-50/40 p-5">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <AlertCircle className="h-4 w-4 text-rose-600" />
                 <h3 className="text-sm font-bold text-slate-900">
-                  Missing Keywords ({filteredMissing.length})
+                  Missing Skills ({filteredMissing.length})
                 </h3>
               </div>
               {filteredMissing.length > 0 && (
@@ -190,7 +251,7 @@ export const ResultsDashboard: React.FC<ResultsDashboardProps> = ({ result }) =>
                     </>
                   ) : (
                     <>
-                      <Copy className="h-3 w-3" /> Copy list
+                      <Copy className="h-3 w-3" /> Copy Missing
                     </>
                   )}
                 </button>
@@ -199,27 +260,32 @@ export const ResultsDashboard: React.FC<ResultsDashboardProps> = ({ result }) =>
 
             {filteredMissing.length === 0 ? (
               <p className="mt-4 text-sm text-emerald-700">
-                No missing keywords in this view — great job!
+                No missing skills in this view — great job!
               </p>
             ) : (
               <div className="mt-4 flex flex-wrap gap-2">
-                {filteredMissing.map((kw) => (
-                  <span
-                    key={kw.term}
-                    title={`${CATEGORY_LABEL[kw.category]} • Mentioned ${kw.jdCount}x in JD`}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 shadow-2xs"
-                  >
-                    <span
-                      className={`h-1.5 w-1.5 rounded-full ${
-                        kw.importance === 'required' ? 'bg-rose-500' : 'bg-amber-400'
-                      }`}
-                    />
-                    {kw.term}
-                    <span className="font-mono text-[10px] text-slate-400">
-                      {kw.jdCount}x
-                    </span>
-                  </span>
-                ))}
+                {filteredMissing.map((kw) => {
+                  const chipId = `missing-${kw.term}`;
+                  return (
+                    <button
+                      type="button"
+                      key={kw.term}
+                      onClick={() => handleCopy(chipId, kw.term)}
+                      title={`${CATEGORY_LABEL[kw.category]} • Mentioned ${kw.jdCount}x in JD | Click to copy`}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-white px-2.5 py-1.5 text-xs font-medium text-rose-900 shadow-2xs transition hover:border-rose-400 hover:bg-rose-50"
+                    >
+                      <span
+                        className={`h-1.5 w-1.5 rounded-full ${
+                          kw.importance === 'required' ? 'bg-rose-500' : 'bg-amber-400'
+                        }`}
+                      />
+                      {copiedId === chipId ? 'Copied!' : kw.term}
+                      <span className="font-mono text-[10px] text-rose-500">
+                        {kw.jdCount}x
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
             )}
 
@@ -230,39 +296,58 @@ export const ResultsDashboard: React.FC<ResultsDashboardProps> = ({ result }) =>
               Preferred / Bonus
             </p>
           </div>
-
-          {/* Matched Keywords */}
-          <div className="rounded-xl border border-emerald-200/80 bg-emerald-50/40 p-5">
-            <div className="flex items-center gap-2">
-              <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-              <h3 className="text-sm font-bold text-slate-900">
-                Matched Keywords ({filteredMatched.length})
-              </h3>
-            </div>
-
-            {filteredMatched.length === 0 ? (
-              <p className="mt-4 text-sm text-slate-500">
-                No matched keywords detected yet. Check your resume formatting or paste plain text.
-              </p>
-            ) : (
-              <div className="mt-4 flex flex-wrap gap-2">
-                {filteredMatched.map((kw) => (
-                  <span
-                    key={kw.term}
-                    title={`${CATEGORY_LABEL[kw.category]} • JD: ${kw.jdCount}x | Resume: ${kw.resumeCount}x`}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 shadow-2xs"
-                  >
-                    <Check className="h-3 w-3 text-emerald-600" />
-                    {kw.term}
-                    <span className="font-mono text-[10px] text-emerald-700">
-                      {kw.resumeCount}x
-                    </span>
-                  </span>
-                ))}
-              </div>
-            )}
-          </div>
         </div>
+
+        {/* Ready-to-Paste Combined Skills Diff */}
+        {(filteredMatched.length > 0 || filteredMissing.length > 0) && (
+          <div className="mt-5 rounded-xl border border-slate-200 bg-slate-50/80 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-bold uppercase tracking-wider text-slate-600">
+                Side-by-Side Skills Diff (Green = In Resume, Red = Missing)
+              </span>
+              <button
+                type="button"
+                onClick={() =>
+                  handleCopy(
+                    'combined-skills',
+                    [...filteredMatched, ...filteredMissing].map((k) => k.term).join(' • '),
+                  )
+                }
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-2xs transition hover:bg-indigo-50 hover:text-indigo-700"
+              >
+                {copiedId === 'combined-skills' ? (
+                  <>
+                    <Check className="h-3.5 w-3.5 text-emerald-600" />
+                    Copied Combined Skills
+                  </>
+                ) : (
+                  <>
+                    <Copy className="h-3.5 w-3.5" />
+                    Copy Combined Skills
+                  </>
+                )}
+              </button>
+            </div>
+            <div className="mt-3 flex flex-wrap gap-1.5 text-xs">
+              {filteredMatched.map((k) => (
+                <span
+                  key={`diff-m-${k.term}`}
+                  className="rounded-md border border-emerald-300 bg-emerald-100/80 px-2 py-0.5 font-medium text-emerald-900"
+                >
+                  ✓ {k.term}
+                </span>
+              ))}
+              {filteredMissing.map((k) => (
+                <span
+                  key={`diff-x-${k.term}`}
+                  className="rounded-md border border-rose-300 bg-rose-100/80 px-2 py-0.5 font-medium text-rose-900"
+                >
+                  + {k.term}
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
 
       {/* 3. Exactly What to Rewrite */}
