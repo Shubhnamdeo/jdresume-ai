@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
+  ExternalLink,
   FileText,
   Loader2,
   Lock,
@@ -155,6 +156,16 @@ export function App() {
               <Lock className="h-3 w-3" />
               100% Private — Runs in Browser
             </span>
+            <a
+              href="https://shubhnamdeo.github.io/sr-builder/"
+              target="_blank"
+              rel="noopener noreferrer"
+              title="Build or tailor your LaTeX resume & cover letter in SR Builder"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-100"
+            >
+              SR Builder
+              <ExternalLink className="h-3.5 w-3.5" />
+            </a>
             {(jobDescription || result) && (
               <button
                 type="button"
@@ -387,7 +398,15 @@ export function App() {
         <div className="mx-auto max-w-6xl px-4 sm:px-6">
           <span className="font-semibold text-slate-700">JDMatcher</span> — Free ATS Resume
           Checker. All file parsing and keyword matching happens locally in your browser; your
-          resume is never uploaded to a server.
+          resume is never uploaded to a server.{' '}
+          <a
+            href="https://shubhnamdeo.github.io/sr-builder/"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="font-semibold text-indigo-600 underline-offset-2 hover:underline"
+          >
+            Build or tailor in SR Builder ↗
+          </a>
         </div>
       </footer>
     </div>
