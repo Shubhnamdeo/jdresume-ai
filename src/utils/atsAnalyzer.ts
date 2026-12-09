@@ -97,7 +97,7 @@ const SKILL_DICTIONARY: SkillDef[] = [
   // Testing & Quality
   { canonical: 'Unit Testing', category: 'hard_skill', aliases: ['unit testing', 'jest', 'vitest', 'pytest', 'junit'] },
   { canonical: 'E2E Testing', category: 'hard_skill', aliases: ['playwright', 'cypress', 'selenium', 'e2e testing', 'end-to-end testing'] },
-  { canonical: 'Web Accessibility', category: 'domain', aliases: ['accessibility', 'wcag', 'a11y', 'aria'] },
+  { canonical: 'Web Accessibility', category: 'domain', aliases: ['web accessibility', 'wcag', 'a11y', 'aria', 'section 508'] },
   { canonical: 'Performance Optimization', category: 'domain', aliases: ['performance optimization', 'core web vitals', 'web performance', 'latency'] },
 
   // Data, AI & Analytics
@@ -125,6 +125,30 @@ const SKILL_DICTIONARY: SkillDef[] = [
   { canonical: 'B2B SaaS', category: 'domain', aliases: ['b2b', 'saas', 'enterprise'] },
   { canonical: 'System Design', category: 'domain', aliases: ['system design', 'distributed systems', 'architecture'] },
 
+  // Systems, QA, Embedded & Defense Engineering
+  { canonical: 'Systems Engineering', category: 'domain', aliases: ['systems engineering', 'system engineering', 'systems integration'] },
+  { canonical: 'Test Engineering', category: 'domain', aliases: ['test engineering', 'test engineer', 'test and evaluation', 't&e'] },
+  { canonical: 'Verification & Validation', category: 'domain', aliases: ['verification and validation', 'verification & validation', 'v&v'] },
+  { canonical: 'Requirements Management', category: 'domain', aliases: ['requirements management', 'requirements analysis', 'ibm doors', 'doors'] },
+  { canonical: 'MBSE / SysML', category: 'hard_skill', aliases: ['mbse', 'sysml', 'model-based systems engineering', 'cameo'] },
+  { canonical: 'MATLAB / Simulink', category: 'hard_skill', aliases: ['matlab', 'simulink'] },
+  { canonical: 'LabVIEW', category: 'hard_skill', aliases: ['labview'] },
+  { canonical: 'C++', category: 'hard_skill', aliases: ['c++', 'cpp'] },
+  { canonical: 'Embedded Systems', category: 'domain', aliases: ['embedded systems', 'embedded software', 'firmware', 'rtos'] },
+  { canonical: 'Linux', category: 'hard_skill', aliases: ['linux', 'ubuntu', 'rhel', 'bash', 'shell scripting'] },
+  { canonical: 'PowerShell', category: 'hard_skill', aliases: ['powershell'] },
+  { canonical: 'Automated Testing', category: 'domain', aliases: ['automated testing', 'test automation', 'regression testing', 'integration testing'] },
+  { canonical: 'Test Plans & Procedures', category: 'domain', aliases: ['test plans', 'test plan', 'test procedures', 'test scripts', 'test cases'] },
+  { canonical: 'Hardware-in-the-Loop', category: 'domain', aliases: ['hardware-in-the-loop', 'hil', 'sil'] },
+  { canonical: 'Root Cause Analysis', category: 'domain', aliases: ['root cause analysis', 'failure analysis', 'fmea', 'troubleshooting'] },
+  { canonical: 'Risk Management', category: 'domain', aliases: ['risk management', 'configuration management'] },
+  { canonical: 'Cybersecurity / RMF', category: 'domain', aliases: ['cybersecurity', 'rmf', 'nist', 'stig', 'ato', 'information assurance'] },
+  { canonical: 'Networking / TCP/IP', category: 'hard_skill', aliases: ['tcp/ip', 'wireshark', 'networking', 'ethernet'] },
+  { canonical: 'FPGA / VHDL', category: 'hard_skill', aliases: ['fpga', 'vhdl', 'verilog'] },
+  { canonical: 'CAD / SolidWorks', category: 'hard_skill', aliases: ['solidworks', 'autocad', 'cad'] },
+  { canonical: 'Azure DevOps', category: 'hard_skill', aliases: ['azure devops', 'confluence', 'gitlab'] },
+  { canonical: 'DevSecOps', category: 'domain', aliases: ['devsecops', 'devops'] },
+
   // Soft Skills & Leadership
   { canonical: 'Cross-functional Collaboration', category: 'soft_skill', aliases: ['cross-functional', 'cross functional', 'stakeholder management', 'stakeholders'] },
   { canonical: 'Mentorship', category: 'soft_skill', aliases: ['mentorship', 'mentoring', 'coaching'] },
@@ -133,30 +157,39 @@ const SKILL_DICTIONARY: SkillDef[] = [
 ];
 
 const STOP_WORDS = new Set([
-  'about', 'above', 'across', 'after', 'against', 'along', 'already', 'also', 'although',
-  'always', 'among', 'and', 'another', 'any', 'are', 'around', 'available', 'based', 'because',
-  'been', 'before', 'being', 'below', 'between', 'both', 'build', 'building', 'business',
-  'candidate', 'candidates', 'company', 'core', 'could', 'create', 'creating', 'culture',
-  'customer', 'customers', 'daily', 'data', 'day', 'degree', 'deliver', 'delivering',
-  'description', 'develop', 'developing', 'development', 'different', 'diverse', 'does',
-  'drive', 'driving', 'each', 'ensure', 'environment', 'equal', 'especially', 'every',
-  'excellent', 'experience', 'experienced', 'fast', 'field', 'first', 'follow', 'following',
-  'for', 'from', 'full', 'future', 'good', 'great', 'grow', 'growth', 'have', 'having',
-  'help', 'helping', 'high', 'highly', 'ideal', 'impact', 'including', 'industry', 'into',
-  'job', 'join', 'just', 'key', 'knowledge', 'large', 'lead', 'leading', 'learn', 'level',
-  'like', 'looking', 'make', 'making', 'manage', 'managing', 'many', 'may', 'mission',
-  'modern', 'more', 'most', 'must', 'need', 'needed', 'needs', 'new', 'next', 'nice',
-  'opportunity', 'other', 'our', 'out', 'over', 'own', 'part', 'passion', 'passionate',
-  'people', 'plus', 'position', 'preferred', 'problem', 'problems', 'process', 'product',
-  'products', 'proven', 'provide', 'qualified', 'quality', 'related', 'relevant', 'require',
-  'required', 'requirements', 'responsibilities', 'responsibility', 'role', 'roles', 'same',
-  'scale', 'seeking', 'self', 'senior', 'services', 'share', 'should', 'similar', 'skills',
-  'software', 'solutions', 'some', 'someone', 'strong', 'such', 'support', 'take', 'team',
-  'teams', 'technical', 'technology', 'than', 'that', 'their', 'them', 'then', 'there',
-  'these', 'they', 'this', 'those', 'through', 'time', 'tools', 'understand', 'understanding',
-  'use', 'used', 'using', 'various', 'very', 'want', 'way', 'well', 'what', 'when', 'where',
-  'which', 'while', 'who', 'will', 'with', 'within', 'without', 'work', 'working', 'world',
-  'would', 'year', 'years', 'you', 'your',
+  'about', 'above', 'across', 'active', 'after', 'against', 'all', 'along', 'already', 'also',
+  'although', 'always', 'among', 'analysis', 'analyst', 'and', 'another', 'any', 'apply',
+  'are', 'around', 'available', 'based', 'because', 'been', 'before', 'being', 'below',
+  'benefits', 'between', 'both', 'build', 'building', 'business', 'but', 'can', 'candidate',
+  'candidates', 'clearance', 'company', 'compliance', 'contract', 'contractor', 'core', 'corp',
+  'could', 'cover', 'create', 'creating', 'culture', 'customer', 'customers', 'daily', 'data',
+  'day', 'days', 'defense', 'degree', 'deliver', 'delivering', 'department', 'description',
+  'design', 'develop', 'developing', 'development', 'did', 'different', 'disability', 'diverse',
+  'documentation', 'dod', 'does', 'drive', 'driving', 'each', 'employer', 'engineer',
+  'engineering', 'engineers', 'ensure', 'environment', 'equal', 'especially', 'every',
+  'excellent', 'experience', 'experienced', 'fast', 'federal', 'field', 'first', 'follow',
+  'following', 'for', 'from', 'full', 'future', 'get', 'good', 'government', 'great', 'grow',
+  'growth', 'had', 'has', 'have', 'having', 'help', 'helping', 'her', 'high', 'highly', 'him',
+  'his', 'how', 'hybrid', 'ideal', 'impact', 'inc', 'including', 'industry', 'integration',
+  'into', 'its', 'job', 'join', 'just', 'key', 'knowledge', 'large', 'lead', 'leading', 'learn',
+  'let', 'letter', 'level', 'like', 'llc', 'location', 'looking', 'ltd', 'make', 'making',
+  'manage', 'managing', 'many', 'may', 'military', 'mission', 'modern', 'more', 'most', 'must',
+  'need', 'needed', 'needs', 'new', 'next', 'nice', 'not', 'now', 'old', 'one', 'onsite',
+  'operations', 'opportunity', 'organization', 'other', 'our', 'out', 'over', 'own', 'part',
+  'passion', 'passionate', 'people', 'plus', 'policy', 'position', 'preferred', 'problem',
+  'problems', 'procedures', 'process', 'product', 'products', 'program', 'programs', 'project',
+  'projects', 'proven', 'provide', 'put', 'qinetiq', 'qualified', 'quality', 'related',
+  'relevant', 'remote', 'report', 'reporting', 'reports', 'require', 'required',
+  'requirements', 'responsibilities', 'responsibility', 'resume', 'role', 'roles', 'salary',
+  'same', 'say', 'scale', 'secret', 'security', 'see', 'seeking', 'self', 'senior', 'services',
+  'share', 'she', 'should', 'similar', 'skills', 'software', 'solutions', 'some', 'someone',
+  'standards', 'strong', 'such', 'support', 'supporting', 'system', 'systems', 'take', 'team',
+  'teams', 'technical', 'technology', 'test', 'testing', 'tests', 'than', 'that', 'the',
+  'their', 'them', 'then', 'there', 'these', 'they', 'this', 'those', 'through', 'time',
+  'too', 'tools', 'training', 'two', 'understand', 'understanding', 'use', 'used', 'using',
+  'validation', 'various', 'verification', 'very', 'veteran', 'want', 'was', 'way', 'well',
+  'what', 'when', 'where', 'which', 'while', 'who', 'will', 'with', 'within', 'without',
+  'work', 'working', 'world', 'would', 'year', 'years', 'you', 'your',
 ]);
 
 const WEAK_STARTERS = [
@@ -198,7 +231,8 @@ function isPreferredContext(jdText: string, alias: string): boolean {
 }
 
 /**
- * Extracts dynamic unigram/bigram keywords from JD not already covered by the dictionary.
+ * Extracts high-signal technical/tool keywords from JD not already covered by the dictionary.
+ * Only picks tokens with tech formatting (symbols, CamelCase, or alphanumeric codes) to avoid prose noise.
  */
 function extractDynamicKeywords(
   jdText: string,
@@ -208,36 +242,44 @@ function extractDynamicKeywords(
     .replace(/[^a-zA-Z0-9+#./\s-]/g, ' ')
     .replace(/\s+/g, ' ');
   const tokens = cleaned.split(' ').filter(Boolean);
-  const counts = new Map<string, number>();
+  const counts = new Map<string, { display: string; count: number }>();
 
   for (const raw of tokens) {
     const token = raw.replace(/^[-./]+|[-./]+$/g, '');
     const lower = token.toLowerCase();
     if (
-      token.length < 3 ||
+      token.length < 2 ||
       STOP_WORDS.has(lower) ||
       /^\d+$/.test(token) ||
       alreadyCoveredTerms.has(lower)
     ) {
       continue;
     }
-    // Prefer acronyms, PascalCase/camelCase, or words repeated >= 2 times
-    const isSpecial = /^[A-Z]{2,}$/.test(token) || /[A-Z][a-z]+[A-Z]/.test(token);
-    counts.set(lower, (counts.get(lower) ?? 0) + (isSpecial ? 2 : 1));
+
+    // Only accept tokens that look like real tools/tech (CamelCase, contains +/#/./_, or alphanumeric code)
+    const isTechPattern =
+      /[+#]/.test(token) ||
+      /[a-z][A-Z]/.test(token) ||
+      (/\./.test(token) && /[a-z]/i.test(token)) ||
+      (/[a-zA-Z]/.test(token) && /\d/.test(token));
+
+    if (!isTechPattern) continue;
+
+    const existing = counts.get(lower);
+    counts.set(lower, {
+      display: existing?.display ?? token,
+      count: (existing?.count ?? 0) + 1,
+    });
   }
 
-  return Array.from(counts.entries())
-    .filter(([, count]) => count >= 2)
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, 8)
-    .map(([term, count]) => ({
-      term: capitalize(term),
-      count,
+  return Array.from(counts.values())
+    .filter((entry) => entry.count >= 2)
+    .sort((a, b) => b.count - a.count)
+    .slice(0, 5)
+    .map((entry) => ({
+      term: entry.display,
+      count: entry.count,
     }));
-}
-
-function capitalize(word: string): string {
-  return word.charAt(0).toUpperCase() + word.slice(1);
 }
 
 function extractResumeBullets(resumeText: string): string[] {
