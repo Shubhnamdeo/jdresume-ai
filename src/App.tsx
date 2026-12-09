@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -16,16 +16,60 @@ import { SAMPLE_PAIRS } from './data/samples';
 import { analyzeAtsMatch, type AtsAnalysisResult } from './utils/atsAnalyzer';
 import { parseResumeFile, type ParsedResume } from './utils/resumeParser';
 
+const STORAGE_RESUME_TEXT_KEY = 'jdmatcher_resume_text';
+const STORAGE_RESUME_META_KEY = 'jdmatcher_resume_meta';
+
+function loadSavedResumeText(): string {
+  try {
+    return localStorage.getItem(STORAGE_RESUME_TEXT_KEY) ?? '';
+  } catch {
+    return '';
+  }
+}
+
+function loadSavedResumeMeta(): ParsedResume | null {
+  try {
+    const raw = localStorage.getItem(STORAGE_RESUME_META_KEY);
+    return raw ? (JSON.parse(raw) as ParsedResume) : null;
+  } catch {
+    return null;
+  }
+}
+
 export function App() {
   const [jobDescription, setJobDescription] = useState('');
-  const [resumeText, setResumeText] = useState('');
-  const [uploadedFile, setUploadedFile] = useState<ParsedResume | null>(null);
+  const [resumeText, setResumeText] = useState<string>(loadSavedResumeText);
+  const [uploadedFile, setUploadedFile] = useState<ParsedResume | null>(loadSavedResumeMeta);
   const [isParsing, setIsParsing] = useState(false);
   const [parseError, setParseError] = useState<string | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [result, setResult] = useState<AtsAnalysisResult | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    try {
+      if (resumeText) {
+        localStorage.setItem(STORAGE_RESUME_TEXT_KEY, resumeText);
+      } else {
+        localStorage.removeItem(STORAGE_RESUME_TEXT_KEY);
+      }
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [resumeText]);
+
+  useEffect(() => {
+    try {
+      if (uploadedFile) {
+        localStorage.setItem(STORAGE_RESUME_META_KEY, JSON.stringify(uploadedFile));
+      } else {
+        localStorage.removeItem(STORAGE_RESUME_META_KEY);
+      }
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [uploadedFile]);
 
   const handleFile = async (file: File) => {
     setParseError(null);
@@ -78,15 +122,9 @@ export function App() {
     });
   };
 
-  const handleReset = () => {
+  const handleNewJob = () => {
     setJobDescription('');
-    setResumeText('');
-    setUploadedFile(null);
-    setParseError(null);
     setResult(null);
-    if (fileInputRef.current) {
-      fileInputRef.current.value = '';
-    }
   };
 
   const canAnalyze = jobDescription.trim().length >= 30 && resumeText.trim().length >= 30;
@@ -117,14 +155,15 @@ export function App() {
               <Lock className="h-3 w-3" />
               100% Private — Runs in Browser
             </span>
-            {(jobDescription || resumeText || result) && (
+            {(jobDescription || result) && (
               <button
                 type="button"
-                onClick={handleReset}
+                onClick={handleNewJob}
+                title="Clear the current Job Description while keeping your saved resume"
                 className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 transition hover:bg-slate-100 hover:text-slate-900"
               >
                 <RotateCcw className="h-3.5 w-3.5" />
-                Reset
+                New JD
               </button>
             )}
           </div>
@@ -212,6 +251,11 @@ export function App() {
                 </h2>
               </div>
               <div className="flex items-center gap-2">
+                {resumeText && (
+                  <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700">
+                    Saved
+                  </span>
+                )}
                 <span className="font-mono text-xs text-slate-400">{resumeWords} words</span>
                 {resumeText && (
                   <button
@@ -220,8 +264,12 @@ export function App() {
                       setResumeText('');
                       setUploadedFile(null);
                       setParseError(null);
+                      if (fileInputRef.current) {
+                        fileInputRef.current.value = '';
+                      }
                     }}
-                    aria-label="Clear resume"
+                    aria-label="Clear saved resume"
+                    title="Clear saved resume"
                     className="rounded-md p-1 text-slate-400 transition hover:bg-slate-100 hover:text-slate-600"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
